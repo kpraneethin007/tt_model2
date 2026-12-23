@@ -1,4 +1,4 @@
-name: RallySense CPU tests
+name: RallySense integration tests
 on:
   push:
     branches: [main]
@@ -6,14 +6,24 @@ on:
     branches: [main]
   workflow_dispatch:
 jobs:
-  unit-tests:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install test dependency
-        run: python -m pip install numpy
-      - name: Run tracker tests
-        run: python -m unittest discover -v
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Test vendored TT analytics algorithms
+        env:
+          PYTHONPATH: vendor/ttanalytics/src
+        run: pytest -q vendor/ttanalytics/tests
+      - name: Test RallySense API and tracker
+        run: pytest -q tests
+      - name: Compile Python modules
+        run: python -m compileall -q app vendor/ttanalytics/src
