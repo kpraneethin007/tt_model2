@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ttanalytics"
+version = "0.1.0"
+description = "Table tennis video analysis engine vendored from tt-analytics"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9"]
+
+[project.optional-dependencies]
+pose = ["rtmlib>=0.0.13", "onnxruntime>=1.17"]
+learned = ["torch>=2.2"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+tta = "ttanalytics.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
