@@ -37,7 +37,7 @@ def health():
             "pose_optional":True,"learned_ball_model_available":(ROOT/"models"/"ball_indore.pt").exists()}
 
 @app.post("/api/analyze")
-async def analyze_video(
+def analyze_video(
     video: UploadFile = File(...),
     corners: str = Form(...),
     ball_color: str = Form("white"),
@@ -102,7 +102,7 @@ async def analyze_video(
     except Exception as exc:
         raise HTTPException(500,f"Analysis failed: {type(exc).__name__}: {exc}") from exc
     finally:
-        await video.close()
+        video.file.close()
 
 @app.get("/api/files/{job_id}/{name}")
 def get_output(job_id: str,name: str):
