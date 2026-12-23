@@ -1,4 +1,7 @@
 name: RallySense integration tests
+concurrency:
+  group: rallysense-ci-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches: [main]
