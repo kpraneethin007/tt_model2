@@ -1,25 +1,52 @@
-# RallySense TT Model 2 — v0.3.2
+# RallySense — table-tennis video intelligence
 
-Colab-first table-tennis live inference prototype.
+RallySense includes a FastAPI web app and the reusable TT Analytics engine from the companion repository https://github.com/kpraneethin007/tt-analytics.
 
-## Contents
-- `notebooks/RallySense_v0_3_2_colab.ipynb`: RF-DETR Nano player detection, robust output conversion, single-frame/video tests, IoU player-ID baseline, annotated MP4/CSV export, and phone-to-Colab WebSocket server.
-- `src/iou_tracker.py`: dependency-light IoU tracker baseline (not ByteTrack).
-- `tests/test_iou_tracker.py`: CPU-only tracker tests.
-- `requirements.txt`: runtime dependencies.
+## What is integrated
+- Camera stabilisation: ORB feature tracking + RANSAC homographies to align frames to a reference view.
+- Ball detection: classical motion/colour/shape candidate detector; optional trained 3-frame heatmap U-Net.
+- Trajectory linking: constant-velocity tracklet association, static-candidate suppression, spike rejection and short-gap interpolation.
+- Bounce/hit/rally events: image-velocity bounce kink detection, table-plane mapping and rally segmentation.
+- Player pose: optional RTMPose through rtmlib; up to one near and one far player, keypoints and confidence scores.
+- Web app: upload a match, enter four table corners, select options, run analysis, view a trajectory plot and download JSON/CSV results.
 
-## Current capabilities
-- RF-DETR Nano player/person detection.
-- BGR/gray/BGRA input validation and RGB conversion.
-- Bounding-box/confidence extraction.
-- Simple IoU track IDs.
-- Annotated video and CSV export.
-- WebSocket response format for phone overlays.
+## Important: speed and physics claims
+The current TT Analytics code does NOT implement a validated 3D ball-physics solver or physical km/h speed measurement. Its tracklets use constant-velocity prediction in image coordinates; bounce detection uses changes in vertical image velocity, and bounce locations are mapped onto the calibrated table plane. The web app reports image-plane speed in px/s only. A single uncalibrated camera cannot recover true 3D ball velocity reliably. Do not interpret px/s as km/h.
 
-## Not yet implemented
-TTNet checkpoint download/inspection is included, but actual temporal inference (9-frame preprocessing, model architecture, global/local stages and coordinate decoding) is not integrated. Ball coordinates are returned as null rather than fabricated.
+The synthetic simulator uses gravity and a restitution coefficient to generate known trajectories for tests. That is synthetic ground truth, not a live 3D estimator.
 
-The tracker is IoU-based, not ByteTrack; it can switch IDs during overlaps/occlusions.
+## Model status and limits
+- The optional models/ball_indore.pt is trained on 351 labelled frames from one Indore junior tournament video. Its model card reports 21/28 correct detections on 28 held-out positive frames and notes that train/validation frames come from the same match, making results optimistic. Expect domain shift across halls, cameras, players and lighting.
+- The learned model is opt-in; classical mode is the default.
+- RTMPose is optional. First use may download ONNX model files; pose quality depends on camera angle and visibility.
+- Ball tracking is experimental. The original project README documents weak classical performance on real club footage and a 90% in-rally detection gate that has not been met consistently.
+- No spin, force, reaction-time, or validated 3D trajectory claim is made.
 
-## Run
-Open the notebook in Google Colab, select a GPU runtime, and run cells in order. GPU inference and real phone streaming must be tested in Colab; local unit tests do not prove GPU accuracy or real-time performance.
+## Run locally
+Python 3.10+ recommended.
+
+    python -m venv .venv
+    # Windows: .venv\\Scripts\\activate
+    # macOS/Linux: source .venv/bin/activate
+    pip install -r requirements.txt
+    uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+Open http://localhost:8000. For phone access on the same network, bind to 0.0.0.0 and use the computer's LAN IP. For public deployment, use HTTPS and persistent storage.
+
+## Table calibration
+Take a frame where the whole table is visible. Enter the four table corners in pixel coordinates in this order: near-left, near-right, far-right, far-left.
+
+Example: 444,530;836,530;760,274;520,274. The values must be measured on the uploaded video; the example is not universal.
+
+## Run tests
+    PYTHONPATH=vendor/ttanalytics/src pytest -q vendor/ttanalytics/tests
+    pytest -q tests
+
+GitHub Actions runs both suites on pushes and pull requests. CPU tests validate the algorithm and API smoke paths; they do not prove GPU performance, model accuracy on your camera, or production readiness.
+
+## Layout
+- app/: FastAPI app and browser UI.
+- vendor/ttanalytics/src/ttanalytics/: vendored analysis modules from tt-analytics.
+- vendor/ttanalytics/tests/: upstream synthetic/algorithm tests.
+- models/ball_indore.pt: optional learned ball weights.
+- notebooks/: RF-DETR Colab experiments.
