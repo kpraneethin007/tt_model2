@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+from typing import Any
+
+import cv2
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+ROOT = Path(__file__).resolve().parents[1]
+VENDOR = ROOT / "vendor" / "ttanalytics" / "src"
+import sys
+sys.path.insert(0, str(VENDOR))
+
+from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
+from ttanalytics.video import probe
+
+app = FastAPI(title="RallySense", version="0.4.0")
+STATIC = ROOT / "app" / "static"
+DATA = ROOT / "data"
+DATA.mkdir(exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+@app.get("/")
+def home():
+    return FileResponse(STATIC / "index.html")
+
+@app.get("/api/health")
+def health():
+    return {"status":"ok","service":"RallySense","analysis_engine":"ttanalytics-vendored",
+            "pose_optional":True,"learned_ball_model_available":(ROOT/"models"/"ball_indore.pt").exists()}
+
+@app.post("/api/analyze")
+async def analyze_video(
+    video: UploadFile = File(...),
+    corners: str = Form(...),
+    ball_color: str = Form("white"),
+    stabilize: bool = Form(True),
+    enable_pose: bool = Form(False),
+    use_learned_model: bool = Form(False),
+    start_s: float = Form(0.0),
+    duration_s: float | None = Form(None),
+):
+    suffix = Path(video.filename or "match.mp4").suffix.lower()
+    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v"}:
+        raise HTTPException(400,"Unsupported video type. Upload MP4, MOV, AVI or MKV.")
+    if ball_color not in {"any","white","orange"}:
+        raise HTTPException(400,"ball_color must be any, white or orange.")
+    job_id = uuid.uuid4().hex[:12]
+    job_dir = DATA / job_id
+    job_dir.mkdir(parents=True)
+    source = job_dir / f"input{suffix}"
+    try:
+        with source.open("wb") as f:
+            shutil.copyfileobj(video.file, f)
+        if source.stat().st_size == 0:
+            raise HTTPException(400,"Uploaded video is empty.")
+        info = probe(source)
+        model_path = ROOT / "models" / "ball_indore.pt"
+        if use_learned_model and not model_path.exists():
+            raise HTTPException(400,"The learned ball weights are not included in this repository. Add models/ball_indore.pt from your private tt-analytics repository or use classical mode.")
+        opts = AnalysisOptions(
+            corners=corners, ball_color=ball_color, stabilize=stabilize,
+            start_s=max(0.0,start_s), max_s=duration_s, pose=enable_pose,
+            ball_model=str(model_path) if use_learned_model else None,
+        )
+        result = analyze(source, opts)
+        out_dir = job_dir / "results"
+        summary = write_outputs(result, opts, out_dir)
+        # Provide a light JSON trajectory payload for the browser; original files stay on server.
+        trajectory = [{"frame":o.frame,"t":round(o.t,4),"x":round(o.x,2),"y":round(o.y,2),
+                       "score":round(o.score,3),"interpolated":o.interpolated} for o in result.ball]
+        speed = []
+        for a,b in zip(result.ball,result.ball[1:]):
+            dt=b.t-a.t
+            if dt>0 and b.frame-a.frame<=3 and not (a.interpolated or b.interpolated):
+                speed.append({"t":b.t,"image_speed_px_s":round(((b.x-a.x)**2+(b.y-a.y)**2)**0.5/dt,1)})
+        payload = {
+            "job_id":job_id,"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
+            "trajectory":trajectory,"image_plane_speed":speed,
+            "poses":[p.to_dict() for p in result.poses],
+            "pose_status":result.pose_status,
+            "outputs":{"summary":f"/api/files/{job_id}/summary.json",
+                       "rallies":f"/api/files/{job_id}/rallies.json",
+                       "ball_track":f"/api/files/{job_id}/ball_track.csv",
+                       "preview":f"/api/files/{job_id}/preview.mp4" if (out_dir/"preview.mp4").exists() else None,
+                       "poses":f"/api/files/{job_id}/poses.json" if (out_dir/"poses.json").exists() else None},
+            "limitations":{"speed":"Image-plane px/s only; not calibrated physical ball speed.",
+                           "trajectory":"2D image trajectory; single-camera footage does not provide true 3D flight.",
+                           "physics":"Bounce/hit events use image-velocity and table-plane geometry heuristics, not a validated 3D aerodynamic physics solver."}
+        }
+        (job_dir/"result.json").write_text(json.dumps(payload,indent=2))
+        return payload
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(500,f"Analysis failed: {type(exc).__name__}: {exc}") from exc
+    finally:
+        await video.close()
+
+@app.get("/api/files/{job_id}/{name}")
+def get_output(job_id: str,name: str):
+    if not all(c in "0123456789abcdef" for c in job_id) or name not in {"summary.json","rallies.json","ball_track.csv","preview.mp4","poses.json"}:
+        raise HTTPException(404,"File not found")
+    path=DATA/job_id/"results"/name
+    if not path.is_file(): raise HTTPException(404,"File not available")
+    return FileResponse(path,filename=name)
