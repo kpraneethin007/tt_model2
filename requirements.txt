@@ -1,0 +1,9 @@
+numpy
+opencv-python-headless
+rfdetr
+fastapi
+uvicorn
+pyngrok
+nest-asyncio
+huggingface_hub
+pandas
