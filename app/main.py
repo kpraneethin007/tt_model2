@@ -25,7 +25,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 
-app = FastAPI(title="RallySense", version="0.4.2")
+app = FastAPI(title="RallySense", version="0.4.3")
 STATIC = ROOT / "app" / "static"
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
@@ -41,7 +41,6 @@ def health():
     return {"status":"ok","service":"RallySense","analysis_engine":"ttanalytics-vendored",
             "pose_optional":True,"learned_ball_model_available":(ROOT/"models"/"ball_indore.pt").exists()}
 
-@app.post("/api/analyze")
 def analyze_video(
     video: UploadFile = File(...),
     corners: str = Form(""),
@@ -51,15 +50,17 @@ def analyze_video(
     use_learned_model: bool = Form(False),
     start_s: float = Form(0.0),
     duration_s: float | None = Form(None),
+    job_id: str | None = None,
+    progress=None,
 ):
     suffix = Path(video.filename or "match.mp4").suffix.lower()
     if suffix not in {".mp4",".mov",".avi",".mkv",".m4v"}:
         raise HTTPException(400,"Unsupported video type. Upload MP4, MOV, AVI or MKV.")
     if ball_color not in {"any","white","orange"}:
         raise HTTPException(400,"ball_color must be any, white or orange.")
-    job_id = uuid.uuid4().hex[:12]
+    job_id = job_id or uuid.uuid4().hex[:12]
     job_dir = DATA / job_id
-    job_dir.mkdir(parents=True)
+    job_dir.mkdir(parents=True, exist_ok=True)
     source = job_dir / f"input{suffix}"
     try:
         with source.open("wb") as f:
@@ -74,13 +75,13 @@ def analyze_video(
         if not corners.strip():
             corners = detect_video(source, start_s)
             if corners is None:
-                shutil.rmtree(job_dir, ignore_errors=True)
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
             start_s=max(0.0,start_s), max_s=min(30.0, max(0.1, duration_s or 10.0)), pose=enable_pose,
             ball_model=str(model_path) if use_learned_model else None,
         )
+        opts.progress = progress
         opts.preview_video = True
         opts.pose_fps = 3.0
         if not ANALYSIS_LOCK.acquire(blocking=False):
@@ -88,7 +89,9 @@ def analyze_video(
         try:
             result = analyze(source, opts)
             out_dir = job_dir / "results"
+            if progress: progress("Rendering annotated video", 85)
             summary = write_outputs(result, opts, out_dir)
+            if progress: progress("Encoding video", 95)
             preview = out_dir / "preview.mp4"
             if preview.exists():
                 converted = out_dir / "browser.mp4"
@@ -137,3 +140,24 @@ def get_output(job_id: str,name: str):
     path=DATA/job_id/"results"/name
     if not path.is_file(): raise HTTPException(404,"File not available")
     return FileResponse(path,filename=name)
+
+from app.jobs import JobManager
+JOBS = JobManager(DATA, ROOT)
+
+@app.post("/api/analyze", status_code=202)
+def submit(video: UploadFile=File(...), corners: str=Form(""), ball_color: str=Form("white"),
+           stabilize: bool=Form(True), enable_pose: bool=Form(False), use_learned_model: bool=Form(False),
+           start_s: float=Form(0.0), duration_s: float | None=Form(None)):
+    try:
+        return JOBS.submit(video, dict(corners=corners,ball_color=ball_color,stabilize=stabilize,
+            enable_pose=enable_pose,use_learned_model=use_learned_model,start_s=start_s,duration_s=duration_s))
+    finally:
+        video.file.close()
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str):
+    return JOBS.status(job_id)
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str):
+    return JOBS.cancel(job_id)

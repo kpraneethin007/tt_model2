@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import random
 from collections import deque
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -146,6 +147,11 @@ def load_model(path: str | Path):
 # Inference
 # ---------------------------------------------------------------------------------------
 
+@lru_cache(maxsize=1)
+def cached_model(path, device):
+    return load_model(path).to(device)
+
+
 @dataclass
 class LearnedBallDetector(BallDetector):
     model_path: str
@@ -158,7 +164,7 @@ class LearnedBallDetector(BallDetector):
     def __post_init__(self) -> None:
         torch, _ = _torch()
         self._torch = torch
-        self._model = load_model(self.model_path).to(self.device)
+        self._model = cached_model(self.model_path, self.device)
 
     def reset(self) -> None:
         self._prev.clear()

@@ -6,6 +6,7 @@ import json
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -36,6 +37,7 @@ MAX_CURVE_CM = 1.0  # ball tracklets must fit smooth flight to about this, per 5
 @dataclass
 class AnalysisOptions:
     corners: str
+    progress: object = None
     corners_at_s: float | None = None  # time of the frame the corners were read from; default start
     ball_color: str = "any"
     stabilize: bool = True
@@ -135,6 +137,11 @@ def _search_mask(cal: TableCalibration, shape: tuple[int, int]) -> np.ndarray:
     return m
 
 
+@lru_cache(maxsize=1)
+def cached_pose():
+    return pose_mod.PoseEstimator(mode="lightweight")
+
+
 def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     info = probe(video)
     fps = info.fps or 30.0
@@ -161,7 +168,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     if opts.pose:
         if pose_mod.available():
             try:
-                estimator = pose_mod.PoseEstimator()
+                estimator = cached_pose()
                 pose_status = "on"
             except Exception as e:  # model download or runtime failure
                 pose_status = f"failed: {e}"
@@ -186,6 +193,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
             # Keypoints come back in reference-frame pixels, where the table calibration lives.
             poses.extend(estimator.players(idx, t, frame, cal, H))
         n += 1
+        if opts.progress and n % 5 == 0:
+            expected=max(1,(opts.max_s or 30)*fps)
+            opts.progress("Tracking ball and players",min(80,10+int(70*n/expected)))
     # Gate and speed limits in pixels per frame, from the table's size in the image.
     ppc = px_per_cm(cal)
     gate = max(20.0, MAX_PREDICTION_ERROR_CM_S / fps * ppc)
