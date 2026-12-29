@@ -1,7 +1,7 @@
 import json, sys, traceback
 from pathlib import Path
 from fastapi import UploadFile, HTTPException
-from app.main import analyze_video
+from app.analysis_service import analyze_video
 from app.jobs import atomic
 
 for line in sys.stdin:
