@@ -25,7 +25,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 
-app = FastAPI(title="RallySense", version="0.4.3")
+app = FastAPI(title="RallySense", version="0.4.4")
 STATIC = ROOT / "app" / "static"
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
@@ -161,3 +161,31 @@ def job_status(job_id: str):
 @app.post("/api/jobs/{job_id}/cancel")
 def cancel_job(job_id: str):
     return JOBS.cancel(job_id)
+
+@app.post("/api/calibration/frame")
+def calibration_frame(video: UploadFile=File(...), start_s: float=Form(0.0)):
+    from fastapi.responses import Response
+    suffix=Path(video.filename or "clip.mp4").suffix.lower()
+    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v"}:
+        raise HTTPException(400,"Unsupported video format")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/("clip"+suffix)
+            with path.open("wb") as f:
+                size=0
+                while chunk:=video.file.read(1024*1024):
+                    size+=len(chunk)
+                    if size>100*1024*1024: raise HTTPException(413,"Maximum upload 100 MB")
+                    f.write(chunk)
+            cap=cv2.VideoCapture(str(path))
+            try:
+                cap.set(cv2.CAP_PROP_POS_MSEC,max(0,start_s)*1000)
+                ok,frame=cap.read()
+                if not ok: raise HTTPException(422,"Cannot decode frame at selected time")
+                ok,encoded=cv2.imencode(".jpg",frame,[cv2.IMWRITE_JPEG_QUALITY,85])
+                if not ok: raise HTTPException(422,"Cannot encode preview")
+                return Response(encoded.tobytes(),media_type="image/jpeg",headers={"Cache-Control":"no-store"})
+            finally:
+                cap.release()
+    finally:
+        video.file.close()
