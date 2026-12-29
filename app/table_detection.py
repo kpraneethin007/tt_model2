@@ -1,6 +1,7 @@
 """Conservative colour/geometry table calibration for full-table views."""
 import cv2
 import numpy as np
+from app.table_geometry import order_corners
 
 def detect_frame(frame):
     h,w=frame.shape[:2]
@@ -8,7 +9,10 @@ def detect_frame(frame):
     im=cv2.resize(frame,None,fx=scale,fy=scale) if scale<1 else frame
     hsv=cv2.cvtColor(im,cv2.COLOR_BGR2HSV)
     candidates=[]
-    for mask in [cv2.inRange(hsv,(35,55,35),(95,255,255)), cv2.inRange(hsv,(95,55,35),(135,255,255)), cv2.inRange(hsv,(0,0,65),(180,45,205))]:
+    gray=cv2.cvtColor(im,cv2.COLOR_BGR2GRAY)
+    edges=cv2.Canny(gray,40,100)
+    boundary=cv2.morphologyEx(edges,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8))
+    for mask in [cv2.inRange(hsv,(35,55,35),(95,255,255)), cv2.inRange(hsv,(95,55,35),(135,255,255)), cv2.inRange(hsv,(0,0,65),(180,45,205)), boundary]:
         mask=cv2.morphologyEx(mask,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8))
         contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
@@ -19,17 +23,12 @@ def detect_frame(frame):
                 q=cv2.approxPolyDP(hull,eps*cv2.arcLength(hull,True),True)
                 if len(q)!=4 or not cv2.isContourConvex(q): continue
                 p=q.reshape(4,2).astype(float)
-                top,bottom=np.split(p[np.argsort(p[:,1])],2)
-                top=top[np.argsort(top[:,0])]
-                bottom=bottom[np.argsort(bottom[:,0])]
-                ordered=np.array([bottom[0],bottom[1],top[1],top[0]])
-                near=np.linalg.norm(bottom[1]-bottom[0]); far=np.linalg.norm(top[1]-top[0])
-                if min(near,far)<30: continue
-                if np.min(bottom[:,1])-np.max(top[:,1])<15: continue
+                ordered=order_corners(p)
+                if ordered is None: continue
                 fill=cv2.contourArea(c)/max(area,1)
                 if fill<.72: continue
                 # Reject uniform backgrounds without a visible quadrilateral boundary.
-                edge=cv2.Canny(cv2.cvtColor(im,cv2.COLOR_BGR2GRAY),40,100)
+                edge=edges
                 border=np.zeros_like(edge)
                 cv2.polylines(border,[ordered.astype(np.int32)],True,255,5)
                 support=np.count_nonzero((cv2.dilate(edge,np.ones((5,5),np.uint8))>0)&(border>0))/max(1,np.count_nonzero(border))
