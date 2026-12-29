@@ -47,7 +47,7 @@ def analyze_video(
         if not corners.strip():
             corners = detect_video(source, start_s)
             if corners is None:
-                raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
+                raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue, green or grey table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
             start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s if duration_s is not None else info.duration_s-start_s)), pose=enable_pose, fast_rally=fast_rally,

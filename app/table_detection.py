@@ -8,8 +8,7 @@ def detect_frame(frame):
     im=cv2.resize(frame,None,fx=scale,fy=scale) if scale<1 else frame
     hsv=cv2.cvtColor(im,cv2.COLOR_BGR2HSV)
     candidates=[]
-    for lo,hi in [(35,95),(95,135)]:
-        mask=cv2.inRange(hsv,(lo,55,35),(hi,255,255))
+    for mask in [cv2.inRange(hsv,(35,55,35),(95,255,255)), cv2.inRange(hsv,(95,55,35),(135,255,255)), cv2.inRange(hsv,(0,0,65),(180,45,205))]:
         mask=cv2.morphologyEx(mask,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8))
         contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
@@ -25,11 +24,17 @@ def detect_frame(frame):
                 bottom=bottom[np.argsort(bottom[:,0])]
                 ordered=np.array([bottom[0],bottom[1],top[1],top[0]])
                 near=np.linalg.norm(bottom[1]-bottom[0]); far=np.linalg.norm(top[1]-top[0])
-                if near<far*.9 or min(near,far)<30: continue
+                if min(near,far)<30: continue
                 if np.min(bottom[:,1])-np.max(top[:,1])<15: continue
                 fill=cv2.contourArea(c)/max(area,1)
                 if fill<.72: continue
-                candidates.append((area*fill,ordered/scale))
+                # Reject uniform backgrounds without a visible quadrilateral boundary.
+                edge=cv2.Canny(cv2.cvtColor(im,cv2.COLOR_BGR2GRAY),40,100)
+                border=np.zeros_like(edge)
+                cv2.polylines(border,[ordered.astype(np.int32)],True,255,5)
+                support=np.count_nonzero((cv2.dilate(edge,np.ones((5,5),np.uint8))>0)&(border>0))/max(1,np.count_nonzero(border))
+                if support<.30: continue
+                candidates.append((area*fill*support,ordered/scale))
                 break
     if not candidates: return None
     return max(candidates,key=lambda x:x[0])[1]
