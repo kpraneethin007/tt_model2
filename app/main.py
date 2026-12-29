@@ -25,7 +25,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 
-app = FastAPI(title="RallySense", version="0.4.4")
+app = FastAPI(title="RallySense", version="0.4.5")
 STATIC = ROOT / "app" / "static"
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
