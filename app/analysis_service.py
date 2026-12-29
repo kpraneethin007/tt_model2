@@ -7,6 +7,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 from app.pose_metrics import summarize_poses
+from app.match_segments import analyze_segments
 
 ANALYSIS_LOCK = threading.Lock()
 
@@ -49,7 +50,7 @@ def analyze_video(
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
-            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s or DEFAULT_ANALYSIS_SECONDS)), pose=enable_pose, fast_rally=fast_rally,
+            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s if duration_s is not None else info.duration_s-start_s)), pose=enable_pose, fast_rally=fast_rally,
             ball_model=str(model_path) if use_learned_model else None,
         )
         opts.progress = progress
@@ -59,7 +60,7 @@ def analyze_video(
             raise HTTPException(429, "Another analysis is running. Please retry after it completes.")
         try:
             logging.info("job=%s stage=tracking", job_id)
-            result = analyze(source, opts)
+            result = analyze_segments(source, opts, info)
             out_dir = job_dir / "results"
             if progress: progress("Rendering annotated video", 85)
             logging.info("job=%s stage=render", job_id)
