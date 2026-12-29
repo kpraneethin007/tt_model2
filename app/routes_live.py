@@ -6,6 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.config import ROOT
 from ttanalytics.learned import LearnedBallDetector
 from app.table_detection import detect_frame
+from ttanalytics.ball_validation import LiveEvidence
 router=APIRouter()
 lock=threading.Lock()
 
@@ -21,6 +22,7 @@ async def live(ws: WebSocket):
             await ws.send_json({"error":"Learned ball model unavailable"})
             return
         det=await asyncio.to_thread(LearnedBallDetector,str(path))
+        evidence=LiveEvidence()
         idx=0
         corners=None
         while True:
@@ -36,6 +38,7 @@ async def live(ws: WebSocket):
             obs=await asyncio.to_thread(det.candidates,idx,0.,frame)
             if idx%15==1:
                 corners=await asyncio.to_thread(detect_frame,frame)
+            obs=evidence.update(obs,frame.shape[1])
             await ws.send_json({"frame":idx,"ball":[{"x":o.x,"y":o.y,"score":o.score} for o in obs],"corners":corners.tolist() if corners is not None else None})
     except (WebSocketDisconnect,asyncio.TimeoutError):
         pass

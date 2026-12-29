@@ -179,6 +179,8 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
             pose_status = "not installed (pip install -e .[pose])"
     pose_every = max(1, int(round(fps / opts.pose_fps)))
 
+    from .ball_validation import spatial_filter, confirmed_tracklets
+    validation_mask = _search_mask(cal, (info.height, info.width))
     cands: dict[int, list[BallObservation]] = {}
     poses = []
     n = 0
@@ -191,7 +193,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
             det.reset()
             cands[idx] = []
         else:
-            cands[idx] = det.candidates(idx, t, frame, H)
+            cands[idx] = spatial_filter(det.candidates(idx, t, frame, H), validation_mask)
         if estimator is not None and H is not None and idx % pose_every == 0:
             # Keypoints come back in reference-frame pixels, where the table calibration lives.
             poses.extend(estimator.players(idx, t, frame, cal, H))
@@ -207,6 +209,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     min_speed = (MIN_BALL_SPEED_LEARNED_CM_S if opts.ball_model else MIN_BALL_SPEED_CM_S) / fps * ppc
     cands = suppress_static(cands, cell_px=max(6.0, 2.5 * ppc))
     tracklets = link_tracklets(cands, gate * (1.6 if opts.fast_rally else 1.0), max_coast=2 if opts.fast_rally else 4)
+    tracklets = confirmed_tracklets(tracklets, min_length=4 if opts.fast_rally else 5, min_displacement=max(10, 5*ppc))
     raw = remove_spikes(
         select_ball_track(tracklets, min_len=3 if opts.fast_rally else 4, min_speed_px=min_speed, max_curve_px=max(2.0, MAX_CURVE_CM * ppc * (2 if opts.fast_rally else 1))),
         min_px=8 * ppc,
