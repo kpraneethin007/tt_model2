@@ -6,9 +6,12 @@ from app.config import ROOT, STATIC, VERSION
 from app.routes_jobs import router as jobs_router
 from app.routes_calibration import router as calibration_router
 
+from app.routes_live import router as live_router
+
 app = FastAPI(title="RallySense", version=VERSION)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(jobs_router)
+app.include_router(live_router)
 app.include_router(calibration_router)
 
 @app.get("/")
