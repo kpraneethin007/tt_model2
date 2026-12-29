@@ -20,6 +20,7 @@ sys.path.insert(0, str(VENDOR))
 
 from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
+from app.table_detection import detect_video
 
 app = FastAPI(title="RallySense", version="0.4.0")
 STATIC = ROOT / "app" / "static"
@@ -39,7 +40,7 @@ def health():
 @app.post("/api/analyze")
 def analyze_video(
     video: UploadFile = File(...),
-    corners: str = Form(...),
+    corners: str = Form(""),
     ball_color: str = Form("white"),
     stabilize: bool = Form(True),
     enable_pose: bool = Form(False),
@@ -65,6 +66,12 @@ def analyze_video(
         model_path = ROOT / "models" / "ball_indore.pt"
         if use_learned_model and not model_path.exists():
             raise HTTPException(400,"The learned ball weights are not included in this repository. Add models/ball_indore.pt from your private tt-analytics repository or use classical mode.")
+        calibration_mode = 'manual' if corners.strip() else 'automatic'
+        if not corners.strip():
+            corners = detect_video(source, start_s)
+            if corners is None:
+                shutil.rmtree(job_dir, ignore_errors=True)
+                raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
             start_s=max(0.0,start_s), max_s=duration_s, pose=enable_pose,
@@ -82,7 +89,7 @@ def analyze_video(
             if dt>0 and b.frame-a.frame<=3 and not (a.interpolated or b.interpolated):
                 speed.append({"t":b.t,"image_speed_px_s":round(((b.x-a.x)**2+(b.y-a.y)**2)**0.5/dt,1)})
         payload = {
-            "job_id":job_id,"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
+            "job_id":job_id,"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
             "trajectory":trajectory,"image_plane_speed":speed,
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,
