@@ -10,7 +10,7 @@ router = APIRouter()
 def calibration_frame(video: UploadFile=File(...), start_s: float=Form(0.0)):
     from fastapi.responses import Response
     suffix=Path(video.filename or "clip.mp4").suffix.lower()
-    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v"}:
+    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v",".webm"}:
         raise HTTPException(400,"Unsupported video format")
     try:
         with tempfile.TemporaryDirectory() as tmp:

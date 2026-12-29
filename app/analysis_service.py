@@ -24,7 +24,7 @@ def analyze_video(
     progress=None,
 ):
     suffix = Path(video.filename or "match.mp4").suffix.lower()
-    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v"}:
+    if suffix not in {".mp4",".mov",".avi",".mkv",".m4v",".webm"}:
         raise HTTPException(400,"Unsupported video type. Upload MP4, MOV, AVI or MKV.")
     if ball_color not in {"any","white","orange"}:
         raise HTTPException(400,"ball_color must be any, white or orange.")
