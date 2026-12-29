@@ -38,6 +38,7 @@ MAX_CURVE_CM = 1.0  # ball tracklets must fit smooth flight to about this, per 5
 class AnalysisOptions:
     corners: str
     progress: object = None
+    fast_rally: bool = False
     corners_at_s: float | None = None  # time of the frame the corners were read from; default start
     ball_color: str = "any"
     stabilize: bool = True
@@ -153,6 +154,8 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     else:
         det = ClassicalBallDetector(
             ball_color=opts.ball_color,
+            work_width=1280 if opts.fast_rally else 960,
+            fast_rally=opts.fast_rally,
             search_mask=_search_mask(cal, (info.height, info.width)),
         )
     cam = CameraTracker() if opts.stabilize else None
@@ -203,14 +206,14 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     # balls moving towards the camera, which barely move in the image).
     min_speed = (MIN_BALL_SPEED_LEARNED_CM_S if opts.ball_model else MIN_BALL_SPEED_CM_S) / fps * ppc
     cands = suppress_static(cands, cell_px=max(6.0, 2.5 * ppc))
-    tracklets = link_tracklets(cands, gate)
+    tracklets = link_tracklets(cands, gate * (1.6 if opts.fast_rally else 1.0), max_coast=2 if opts.fast_rally else 4)
     raw = remove_spikes(
-        select_ball_track(tracklets, min_speed_px=min_speed, max_curve_px=max(2.0, MAX_CURVE_CM * ppc)),
+        select_ball_track(tracklets, min_len=3 if opts.fast_rally else 4, min_speed_px=min_speed, max_curve_px=max(2.0, MAX_CURVE_CM * ppc * (2 if opts.fast_rally else 1))),
         min_px=8 * ppc,
     )
     elapsed = time.perf_counter() - t0
 
-    track = fill_gaps(raw, fps)
+    track = fill_gaps(raw, fps, max_gap=2 if opts.fast_rally else 4)
     rallies = build_rallies(track, cal, fps)
     return AnalysisResult(info, n, elapsed, track, rallies, poses, pose_status, homographies)
 
@@ -278,6 +281,9 @@ def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | 
             cut_clip(result.info.path, clips / f"rally_{r.index:03d}.mp4", r.start_t - 0.5, r.end_t + 0.5)
 
     if opts.preview_video:
+        pose_frames = {}
+        for p in result.poses:
+            pose_frames.setdefault(p.frame, []).append(p)
         fps = result.info.fps or 30.0
         writer = cv2.VideoWriter(
             str(out / "preview.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (result.info.width, result.info.height)
@@ -286,7 +292,19 @@ def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | 
         for idx, _, frame in iter_frames(result.info.path, opts.start_s, opts.max_s):
             trail = [by_frame[f] for f in range(idx - int(fps // 2), idx + 1) if f in by_frame]
             recent = [b for b in bounces if 0 <= idx - b.frame < fps // 2]
-            writer.write(_draw_overlay(frame, cal, trail, recent, result.homographies.get(idx)))
+            H = result.homographies.get(idx)
+            image = _draw_overlay(frame, cal, trail, recent, H)
+            if H is not None:
+                for p in pose_frames.get(idx, []):
+                    xy = camera_apply(np.linalg.inv(H), p.keypoints)
+                    color = (80,220,80) if p.player=="near" else (255,180,50)
+                    for u,v in [(5,6),(5,7),(7,9),(6,8),(8,10),(5,11),(6,12),(11,12),(11,13),(13,15),(12,14),(14,16)]:
+                        if min(p.scores[u],p.scores[v])>=.3 and np.isfinite(xy[[u,v]]).all():
+                            cv2.line(image,tuple(xy[u].astype(int)),tuple(xy[v].astype(int)),color,2)
+                    for k,point in enumerate(xy):
+                        if p.scores[k]>=.3 and np.isfinite(point).all():
+                            cv2.circle(image,tuple(point.astype(int)),3,color,-1)
+            writer.write(image)
         writer.release()
 
     return summary

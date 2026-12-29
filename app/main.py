@@ -25,7 +25,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 
-app = FastAPI(title="RallySense", version="0.4.5")
+app = FastAPI(title="RallySense", version="0.4.6")
 STATIC = ROOT / "app" / "static"
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
@@ -50,6 +50,7 @@ def analyze_video(
     use_learned_model: bool = Form(False),
     start_s: float = Form(0.0),
     duration_s: float | None = Form(None),
+    fast_rally: bool = False,
     job_id: str | None = None,
     progress=None,
 ):
@@ -78,7 +79,7 @@ def analyze_video(
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
-            start_s=max(0.0,start_s), max_s=min(30.0, max(0.1, duration_s or 10.0)), pose=enable_pose,
+            start_s=max(0.0,start_s), max_s=min(120.0, max(0.1, duration_s or 10.0)), pose=enable_pose, fast_rally=fast_rally,
             ball_model=str(model_path) if use_learned_model else None,
         )
         opts.progress = progress
@@ -147,10 +148,10 @@ JOBS = JobManager(DATA, ROOT)
 @app.post("/api/analyze", status_code=202)
 def submit(video: UploadFile=File(...), corners: str=Form(""), ball_color: str=Form("white"),
            stabilize: bool=Form(True), enable_pose: bool=Form(False), use_learned_model: bool=Form(False),
-           start_s: float=Form(0.0), duration_s: float | None=Form(None)):
+           start_s: float=Form(0.0), duration_s: float | None=Form(None), fast_rally: bool=Form(False)):
     try:
         return JOBS.submit(video, dict(corners=corners,ball_color=ball_color,stabilize=stabilize,
-            enable_pose=enable_pose,use_learned_model=use_learned_model,start_s=start_s,duration_s=duration_s))
+            enable_pose=enable_pose,use_learned_model=use_learned_model,start_s=start_s,duration_s=duration_s,fast_rally=fast_rally))
     finally:
         video.file.close()
 

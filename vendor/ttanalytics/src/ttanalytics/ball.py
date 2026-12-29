@@ -38,6 +38,7 @@ class BallDetector:
 
 @dataclass
 class ClassicalBallDetector(BallDetector):
+    fast_rally: bool = False
     ball_color: str = "any"  # "white", "orange" or "any"
     work_width: int = 960  # frames are downscaled to this width for detection
     min_area_frac: float = 2e-6  # blob area limits as a fraction of the work frame area
@@ -128,7 +129,8 @@ class ClassicalBallDetector(BallDetector):
             motion = cv2.bitwise_and(motion, cv2.dilate(cm, None))
         if self._mask_small is not None:
             motion = cv2.bitwise_and(motion, self._warp(self._mask_small, to_cur))
-        motion = cv2.morphologyEx(motion, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        if not self.fast_rally:
+            motion = cv2.morphologyEx(motion, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
 
         n, _, stats, cents = cv2.connectedComponentsWithStats(motion, connectivity=8)
         out = []
@@ -137,7 +139,7 @@ class ClassicalBallDetector(BallDetector):
             if not (amin <= area <= amax):
                 continue
             aspect = max(w, h) / max(1, min(w, h))
-            if aspect > 3.5:  # motion blur stretches the ball, but not into a long line
+            if aspect > (6.0 if self.fast_rally else 3.5):  # motion blur stretches the ball, but not into a long line
                 continue
             fill = area / float(w * h)
             if fill < 0.3:

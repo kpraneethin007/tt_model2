@@ -83,12 +83,14 @@ class JobManager:
                     self.proc=subprocess.Popen([sys.executable,"-m","app.job_worker"],cwd=self.root,stdin=subprocess.PIPE,text=True,start_new_session=True)
                 self.proc.stdin.write(str(folder)+"\n")
                 self.proc.stdin.flush()
-                deadline=time.monotonic()+600
+                duration=json.loads((folder/"request.json").read_text())["options"].get("duration_s") or 10
+                timeout=max(600,min(3600,float(duration)*30))
+                deadline=time.monotonic()+timeout
                 while True:
                     with self.lock: cancelled=jid in self.cancelled
                     if cancelled or time.monotonic()>deadline:
                         self.stop_worker()
-                        atomic(state,{"status":"cancelled" if cancelled else "failed","job_id":jid,"detail":"Cancelled" if cancelled else "Analysis exceeded 10 minute timeout"})
+                        atomic(state,{"status":"cancelled" if cancelled else "failed","job_id":jid,"detail":"Cancelled" if cancelled else "Analysis exceeded processing timeout"})
                         break
                     d=json.loads(state.read_text())
                     if d["status"] in ("completed","failed"): break
