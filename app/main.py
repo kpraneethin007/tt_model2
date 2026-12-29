@@ -5,6 +5,9 @@ import os
 import shutil
 import tempfile
 import uuid
+import subprocess
+import logging
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -22,10 +25,11 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 
-app = FastAPI(title="RallySense", version="0.4.0")
+app = FastAPI(title="RallySense", version="0.4.2")
 STATIC = ROOT / "app" / "static"
 DATA = ROOT / "data"
 DATA.mkdir(exist_ok=True)
+ANALYSIS_LOCK = threading.Lock()
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 @app.get("/")
@@ -74,12 +78,27 @@ def analyze_video(
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue or green table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
-            start_s=max(0.0,start_s), max_s=duration_s, pose=enable_pose,
+            start_s=max(0.0,start_s), max_s=min(30.0, max(0.1, duration_s or 10.0)), pose=enable_pose,
             ball_model=str(model_path) if use_learned_model else None,
         )
-        result = analyze(source, opts)
-        out_dir = job_dir / "results"
-        summary = write_outputs(result, opts, out_dir)
+        opts.preview_video = True
+        opts.pose_fps = 3.0
+        if not ANALYSIS_LOCK.acquire(blocking=False):
+            raise HTTPException(429, "Another analysis is running. Please retry after it completes.")
+        try:
+            result = analyze(source, opts)
+            out_dir = job_dir / "results"
+            summary = write_outputs(result, opts, out_dir)
+            preview = out_dir / "preview.mp4"
+            if preview.exists():
+                converted = out_dir / "browser.mp4"
+                try:
+                    subprocess.run(["ffmpeg","-y","-i",str(preview),"-c:v","libx264","-threads","1","-preset","ultrafast","-pix_fmt","yuv420p","-movflags","+faststart",str(converted)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=180)
+                    converted.replace(preview)
+                except (OSError, subprocess.SubprocessError):
+                    logging.warning("Browser preview conversion failed")
+        finally:
+            ANALYSIS_LOCK.release()
         # Provide a light JSON trajectory payload for the browser; original files stay on server.
         trajectory = [{"frame":o.frame,"t":round(o.t,4),"x":round(o.x,2),"y":round(o.y,2),
                        "score":round(o.score,3),"interpolated":o.interpolated} for o in result.ball]
@@ -89,7 +108,7 @@ def analyze_video(
             if dt>0 and b.frame-a.frame<=3 and not (a.interpolated or b.interpolated):
                 speed.append({"t":b.t,"image_speed_px_s":round(((b.x-a.x)**2+(b.y-a.y)**2)**0.5/dt,1)})
         payload = {
-            "job_id":job_id,"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
+            "job_id":job_id,"diagnostics":{"frames":result.frames_processed,"ball_samples":len(result.ball),"warnings":(["No ball trajectory detected. Check calibration and ball visibility."] if not result.ball else []) + (["No rallies detected. Tracking may be incomplete."] if not result.rallies else [])},"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
             "trajectory":trajectory,"image_plane_speed":speed,
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,
