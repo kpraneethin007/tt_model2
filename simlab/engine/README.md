@@ -1,0 +1,4 @@
+# Experimental physics engine
+Coordinates: x along table, net at x=0, player at negative x; y across table; z above floor. SI units, radians and rad/s. Generic contact parameters are assumptions. This is an independent prototype pending review of the original TT Analytics physics repository; do not replace the production model with it. Flight stops at first table-height crossing; bounce continuation, spin decay, blade dynamics, nonlinear rubber extraction, full-body dynamics and robust optimization are future work.
+
+Data needed: original trajectory model and tests; measured ball trajectories and spin; rubber/blade identity and thickness; normal and oblique impact experiments; synchronized player/racket video and anthropometry with consent. Store provenance, uncertainty and calibration range for every fitted parameter.
