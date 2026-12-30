@@ -1,0 +1,13 @@
+{
+  "trial_id": "",
+  "session_id": "",
+  "video_path": "",
+  "rights": "",
+  "camera_view": "side",
+  "fps": 120,
+  "purpose": "tracking",
+  "equipment_id": null,
+  "ball_id": null,
+  "incoming_normal_m_s": null,
+  "outgoing_normal_m_s": null
+}
