@@ -23,6 +23,9 @@ def detect_frame(frame):
                 q=cv2.approxPolyDP(hull,eps*cv2.arcLength(hull,True),True)
                 if len(q)!=4 or not cv2.isContourConvex(q): continue
                 p=q.reshape(4,2).astype(float)
+                # Full-table calibration must not silently accept a clipped image boundary.
+                ih,iw=im.shape[:2]
+                if np.any(p[:,0]<3) or np.any(p[:,0]>iw-4) or np.any(p[:,1]<3) or np.any(p[:,1]>ih-4): continue
                 ordered=order_corners(p)
                 if ordered is None: continue
                 fill=cv2.contourArea(c)/max(area,1)
