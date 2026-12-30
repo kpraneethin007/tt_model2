@@ -162,7 +162,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     if cam is not None:
         ref_t = opts.start_s if opts.corners_at_s is None else opts.corners_at_s
         for ref_idx, _, ref_frame in iter_frames(video, ref_t, 0.05):
-            cam.set_reference(ref_frame, ref_idx)
+            cam.set_reference(ref_frame, ref_idx, corners=cal.image_corners)
             break
     homographies: dict[int, np.ndarray | None] = {}
 
