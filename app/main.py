@@ -13,6 +13,8 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.include_router(jobs_router)
 app.include_router(live_router)
 app.include_router(calibration_router)
+from app.routes_simlab import router as simlab_router
+app.include_router(simlab_router)
 
 @app.get("/")
 def home():
