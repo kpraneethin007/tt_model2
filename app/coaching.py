@@ -3,8 +3,8 @@ import numpy as np
 from app.pose_metrics import angle
 
 LESSONS = {
-    "stance": {"title":"Ready stance", "drill":"Practise ready-position shadow footwork; ask a coach to review knee bend and balance.", "review":"pending"},
-    "arm": {"title":"Forehand coordination", "drill":"Practise slow shadow swings with coordinated torso and arm movement.", "review":"pending"},
+    "stance": {"title":"Ready stance", "drill":"Practise ready-position shadow footwork; ask a coach to review knee bend and balance.", "review":"pending","source":"https://doi.org/10.3390/app10155203","evidence":"Research on footwork and lower-limb mechanics; no universal ideal knee angle."},
+    "arm": {"title":"Forehand coordination", "drill":"Practise slow shadow swings with coordinated torso and arm movement.", "review":"pending","source":"https://doi.org/10.3390/bioengineering9080336","evidence":"Research relates lower-limb coordination to racket motion; the present 2D pipeline does not measure axial rotation or power."},
 }
 # Heuristic screening parameters, not validated stroke or fault thresholds.
 MAX_GAP_S = .18
@@ -61,6 +61,18 @@ def observations(frames):
                 "p10_deg":round(float(np.percentile(vals,10)),1),"p90_deg":round(float(np.percentile(vals,90)),1)}
     return result
 
+def coaching_prompts(stats, candidates):
+    """Coverage-conditioned review prompts, not automated fault diagnoses."""
+    prompts=[]
+    knees=[k for k in ("left_knee","right_knee") if k in stats]
+    if knees:
+        prompts.append({"lesson":"stance","evidence_joints":knees,
+            "message":"Review the observed knee angles during ready-position practice. Camera projection and task affect these values; no ideal-angle judgment."})
+    if candidates:
+        prompts.append({"lesson":"arm","evidence_intervals":len(candidates),
+            "message":"Review the marked arm-motion intervals with a coach. Confirm the stroke before judging coordination."})
+    return prompts
+
 def coaching_report(poses):
     result={"status":"experimental","dimension":"2D image plane","reference_status":"no coach-approved reference available","lessons":LESSONS,"players":{}}
     for side in ("near","far"):
@@ -88,5 +100,5 @@ def coaching_report(poses):
         stats=observations(frames)
         # Limit replay size; statistics use all retained observations.
         stride=max(1,(len(frames)+1799)//1800)
-        result["players"][side]={"samples":len(frames),"frames":frames[::stride],"movement_candidates":candidates[:500],"observations":stats,"replay_stride":stride,"status":"available" if frames else "insufficient visible pose"}
+        result["players"][side]={"samples":len(frames),"frames":frames[::stride],"movement_candidates":candidates[:500],"observations":stats,"prompts":coaching_prompts(stats,candidates),"replay_stride":stride,"status":"available" if frames else "insufficient visible pose"}
     return result
