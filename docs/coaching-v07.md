@@ -1,6 +1,6 @@
 # v0.7 experimental coaching development
 
-This draft extends the existing upload flow with a **Technique mode** checkbox. It still requires a calibrated table to select near/far players, but never initializes the ball detector in this mode. Pose is sampled at up to 10 Hz for clips of 60 seconds or less (3 Hz for longer clips) and remains optional in normal analysis. Use short clips to limit CPU cost. Near/far means table end, not a persistent player identity.
+This draft extends the existing upload flow with a **Technique mode** checkbox. Blank corners now select fixed-camera, uncalibrated solo practice; frames containing multiple detected subjects are discarded. Enter manual corners to select near/far players. Neither technique mode initializes the ball detector. The solo subject occupies the first internal report slot and has no verified identity continuity. Pose is sampled at up to 10 Hz for clips of 60 seconds or less (3 Hz for longer clips) and remains optional in normal analysis. Use short clips to limit CPU cost. Near/far means table end, not a persistent player identity.
 
 ## Motion review
 
