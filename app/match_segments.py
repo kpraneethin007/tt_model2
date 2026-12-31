@@ -27,5 +27,5 @@ def analyze_segments(source,opts,info):
             merged.ball.extend(part.ball)
             merged.poses.extend(part.poses)
             merged.homographies.update(part.homographies)
-    merged.rallies=build_rallies(merged.ball,TableCalibration.from_string(opts.corners),info.fps or 30)
+    merged.rallies=[] if opts.pose_only else build_rallies(merged.ball,TableCalibration.from_string(opts.corners),info.fps or 30)
     return merged
