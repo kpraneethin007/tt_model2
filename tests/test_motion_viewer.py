@@ -30,6 +30,14 @@ assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{
 assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{t:0,joints:Array(17).fill([0,0])}]})'),false);
 assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{t:0,joints:Array(17).fill(null)},{t:0,joints:Array(17).fill(null)}]})'),false);
 assert.ok(Math.abs(get('projectWorldPoint([0,0,1],Math.PI/2,0)[0]')-1)<1e-10);
+get('var q=Array(17).fill(null);q[5]=[0,0,0];q[7]=[.4,0,0];q[9]=[.4,.3,0];var f={t:0,joints:q};var lens=worldLimbLengths(Array(5).fill(f));');
+assert.ok(Math.abs(get('lens["5:7"]')-.4)<1e-10);
+assert.equal(get('Object.keys(worldLimbLengths([f])).length'),0);
+assert.ok(Math.abs(get('retargetWorldFrame(f,{"5:7":.2,"7:9":.5}).joints[9][0]')-.2)<1e-10);
+assert.ok(Math.abs(get('retargetWorldFrame(f,{"5:7":.2,"7:9":.5}).joints[9][1]')-.5)<1e-10);
+assert.equal(get('retargetWorldFrame(f,lens).joints[10]'),null);
+assert.equal(get('f.joints[7][0]'),.4);
+
 assert.equal(get('validateCoachingReference({dimension:"2D image plane",players:{near:{frames:[]},far:{frames:[]}}})'),true);
 assert.equal(get('validateCoachingReference({dimension:"2D image plane",players:{near:{frames:[{t:0,joints:Array(17).fill([0,0,1])}]},far:{frames:[]}}})'),false);
 """
