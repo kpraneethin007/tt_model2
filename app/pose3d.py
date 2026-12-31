@@ -32,14 +32,16 @@ def convert_world_landmarks(world, image, threshold=.5):
 def export(video, model, output, sample_fps=10, max_seconds=60):
     import cv2
     import mediapipe as mp
+    from ttanalytics.video import probe
     if not Path(model).is_file():
         raise ValueError("A local Pose Landmarker .task model is required")
     if not (0<sample_fps<=30 and 0<max_seconds<=60):
         raise ValueError("Invalid sampling rate or clip duration")
+    info=probe(video)
     cap=cv2.VideoCapture(str(video))
     frames=[]
     try:
-        fps=cap.get(cv2.CAP_PROP_FPS)
+        fps=info.fps
         if not cap.isOpened() or not math.isfinite(fps) or fps<=0:
             raise ValueError("Cannot read video with valid frame rate")
         opts=mp.tasks.vision.PoseLandmarkerOptions(
