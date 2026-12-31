@@ -9,10 +9,38 @@ function projectWorldPoint(q,yaw,pitch){
  const a=x*Math.cos(yaw)+z*Math.sin(yaw),b=-x*Math.sin(yaw)+z*Math.cos(yaw);
  return [a,y*Math.cos(pitch)-b*Math.sin(pitch),y*Math.sin(pitch)+b*Math.cos(pitch)];
 }
+// Match only the visible reference limb directions to the observed player's
+// median model-estimated segment lengths. This is an illustrative avatar
+// retargeting transform, not a biomechanical correction or new measurement.
+const WORLD_LIMB_CHAINS=[[5,7,9],[6,8,10],[11,13,15],[12,14,16]];
+function worldLimbLengths(frames){
+ const out={};
+ for(const chain of WORLD_LIMB_CHAINS)for(let i=1;i<chain.length;i++){
+  const [a,b]=[chain[i-1],chain[i]], values=[];
+  for(const f of frames){const u=f.joints[a],v=f.joints[b];if(!u||!v)continue;
+   const length=Math.hypot(...v.map((x,j)=>x-u[j]));
+   if(Number.isFinite(length)&&length>.02&&length<2)values.push(length);
+  }
+  if(values.length>=5){values.sort((a,b)=>a-b);const m=Math.floor(values.length/2);out[a+":"+b]=(values[m]+values[Math.floor((values.length-1)/2)])/2;}
+ }
+ return out;
+}
+function retargetWorldFrame(frame,lengths){
+ const source=frame.joints,joints=source.map(q=>q===null?null:[...q]);
+ for(const chain of WORLD_LIMB_CHAINS)for(let i=1;i<chain.length;i++){
+  const [a,b]=[chain[i-1],chain[i]],u=source[a],v=source[b],parent=joints[a];
+  if(!u||!v||!parent)continue;
+  const direction=v.map((x,j)=>x-u[j]),original=Math.hypot(...direction);
+  if(!Number.isFinite(original)||original<1e-6)continue;
+  const target=lengths[a+":"+b]??original;
+  joints[b]=parent.map((x,j)=>x+direction[j]*target/original);
+ }
+ return {...frame,joints};
+}
 function mountWorldPoseViewer(){
  const root=document.getElementById("worldPoseViewer");if(!root)return;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
- let actual=null,reference=null,elapsed=0,timer=null;
+ let actual=null,reference=null,elapsed=0,timer=null,lengths={};
  const info=el("p","Load single-player estimated 3D motion exports. Reference files are user-supplied and not verified corrections. Camera angle controls rotate the estimated body, not the original video.");
  const status=el("p");status.setAttribute("aria-live","polite");
  const inputs=el("div");inputs.className="grid";
@@ -24,14 +52,23 @@ function mountWorldPoseViewer(){
  const seek=range("Elapsed time (s)",0,0,.05,0),yaw=range("Rotate view",-180,180,1,0),pitch=range("Tilt view",-60,60,1,0);
  const play=el("button","Play ½ speed");play.type="button";play.disabled=true;
  const clock=el("p");
+ const retarget=el("input");retarget.type="checkbox";retarget.disabled=true;
+ const retargetLabel=el("label"," Match reference limb lengths to observed model estimates (illustrative, not a correction)");retargetLabel.prepend(retarget);
+ const offsetLabel=el("label","Reference start offset (seconds)"),offset=el("input");offset.type="number";offset.step=".05";offset.value="0";offsetLabel.append(offset);
+ const alignment=el("p");
+ function updateComparison(){lengths=worldLimbLengths(actual?.frames||[]);retarget.disabled=!reference||Object.keys(lengths).length===0;if(retarget.disabled)retarget.checked=false;}
+
  function duration(){return actual?.frames.length?actual.frames.at(-1).t-actual.frames[0].t:0;}
  function stop(){if(timer!==null){clearInterval(timer);timer=null;}play.textContent="Play ½ speed";}
  function render(){
   elapsed=Number(seek.value);clock.textContent=elapsed.toFixed(2)+" seconds elapsed · no interpolation across missing samples";
+  const referenceOffset=Number(offset.value)||0;
+  alignment.textContent=retarget.checked?"Reference adapted using "+Object.keys(lengths).length+"/8 observed median limb lengths; unreviewed comparison only.":"Reference uses its original model-estimated coordinates. Set an offset to manually align motions.";
   const radians=Math.PI/180;
   for(const [i,report] of [actual,reference].entries()){
    const c=canvases[i],ctx=c.getContext("2d");ctx.fillStyle="#101827";ctx.fillRect(0,0,c.width,c.height);
-   const f=report?.frames.length?coachingNearest(report.frames,report.frames[0].t+elapsed):null;
+   let f=report?.frames.length?coachingNearest(report.frames,report.frames[0].t+elapsed+(i?referenceOffset:0)):null;
+   if(i&&f&&retarget.checked)f=retargetWorldFrame(f,lengths);
    if(!f){ctx.fillStyle="#aab8c8";ctx.fillText("No nearby estimated pose",20,40);continue;}
    const p=f.joints.map(q=>q===null?null:projectWorldPoint(q,Number(yaw.value)*radians,Number(pitch.value)*radians));
    const xy=q=>[180+q[0]*145,150+q[1]*145];
@@ -47,20 +84,20 @@ function mountWorldPoseViewer(){
   input.onchange=async()=>{stop();if(i)reference=null;else actual=null;
    try{const file=input.files[0];if(!file||file.size>10*1024*1024)throw Error("Choose a JSON file under 10 MB");const report=JSON.parse(await file.text());if(!validateWorldPose(report)||!report.frames.length)throw Error("No valid estimated 3D frames");if(i)reference=report;else actual=report;status.textContent=title+" loaded: "+report.frames.length+" samples.";}
    catch(e){status.textContent=e.message;}
-   seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
+   updateComparison();seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
   };
  }
  play.onclick=()=>{if(timer!==null){stop();return;}if(Number(seek.value)>=duration())seek.value=0;
   const start=performance.now(),t0=Number(seek.value);play.textContent="Pause";
   timer=setInterval(()=>{seek.value=Math.min(duration(),t0+(performance.now()-start)/2000);render();if(Number(seek.value)>=duration()-.025)stop();},50);};
- seek.oninput=()=>{stop();render();};yaw.oninput=render;pitch.oninput=render;
+ seek.oninput=()=>{stop();render();};yaw.oninput=render;pitch.oninput=render;retarget.onchange=render;offset.oninput=()=>{stop();render();};
  root.addEventListener("rallysense-world-pose",event=>{
   const {target,report}=event.detail||{};
   if(!["actual","reference"].includes(target)||!validateWorldPose(report)||!report.frames.length)return;
   stop();if(target==="actual")actual=report;else reference=report;
   status.textContent="Extracted "+target+" loaded: "+report.frames.length+" model-estimated samples.";
-  seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
+  updateComparison();seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
  });
- root.append(info,inputs,status,row,controls,play,clock);render();
+ root.append(info,inputs,status,row,controls,offsetLabel,retargetLabel,alignment,play,clock);render();
 }
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",mountWorldPoseViewer);
