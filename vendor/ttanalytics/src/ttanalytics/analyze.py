@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -180,7 +181,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
                 pose_status = f"failed: {e}"
         else:
             pose_status = "not installed (pip install -e .[pose])"
-    pose_every = max(1, int(round(fps / opts.pose_fps)))
+    pose_every = max(1, math.ceil(fps / opts.pose_fps))
 
     from .ball_validation import spatial_filter, confirmed_tracklets
     validation_mask = None if opts.pose_only else _search_mask(cal, (info.height, info.width))
