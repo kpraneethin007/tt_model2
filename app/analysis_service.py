@@ -7,6 +7,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 from app.pose_metrics import summarize_poses
+from app.coaching import coaching_report
 from app.match_segments import analyze_segments
 
 ANALYSIS_LOCK = threading.Lock()
@@ -90,6 +91,7 @@ def analyze_video(
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,
             "pose_metrics":summarize_poses(result.poses),
+            "coaching":coaching_report(result.poses),
             "outputs":{"summary":f"/api/files/{job_id}/summary.json",
                        "rallies":f"/api/files/{job_id}/rallies.json",
                        "ball_track":f"/api/files/{job_id}/ball_track.csv",
