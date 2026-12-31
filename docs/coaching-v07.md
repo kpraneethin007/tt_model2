@@ -35,3 +35,9 @@ The estimated 3D viewer allows a manual reference time offset and an optional pr
 - Obtain permitted, coach-reviewed reference motions and matched incorrect technique examples; validate the movement and diagnostic model on labeled footage.
 - A production corrected-avatar generation algorithm, validated stroke classification, table-free multi-person tracking and full 3D rig retargeting are not complete.
 - Existing Render main auto-deploy must be checked before any merge; avoid deploying this experimental branch until validation gates are met. No paid hosting changes.
+
+## Additional predeployment checks
+
+- The 2D scrubber now uses real source timestamps instead of sample indices, and clears the avatar in a missing-data gap rather than holding a stale pose during playback. The browser test uses actual Chromium DOM and canvas with synthetic landmarks, not model inference.
+- An opt-in real-video diagnostic uses the publicly licensed [Table tennis.webm](https://commons.wikimedia.org/wiki/File:Table_tennis.webm), by Evworo, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The coaching PR CI attempts a bounded download, temporary crop and actual RTMPose technique-mode analysis, reporting retained pose samples and preview generation. It does not redistribute the video or transformed footage, and is not a coach-approved reference or quantitative accuracy benchmark. The diagnostic step is non-blocking for ordinary software regression; its logs must be reviewed separately before any release decision.
+- The working environment cannot directly download model assets or access the public clip (DNS resolution failed). CI is the next available real-inference route. The library search found prior labeling data but not an original usable athlete video. Actual academy reference recordings with explicit permission and coach review remain necessary for personalized correction validation.
