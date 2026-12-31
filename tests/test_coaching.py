@@ -23,3 +23,39 @@ def test_low_confidence():
 def test_missing_joint():
     p=sample(); p.keypoints[9]=np.nan
     assert coaching_report([p])["players"]["near"]["frames"][0]["joints"][9] is None
+
+from app.coaching import smooth_frames, movement_candidates, observations
+
+def motion_frame(t,x):
+    joints=[None]*17
+    joints[5]=[0.,0.]
+    joints[9]=[x,0.]
+    return {"t":t,"joints":joints,"angles":{}}
+
+def test_motion_requires_contiguous_observations():
+    frames=[motion_frame(0,0),motion_frame(.1,.3),motion_frame(.2,.6),motion_frame(1,2),motion_frame(1.1,2.3)]
+    events=movement_candidates(frames)
+    assert len(events)==1
+    assert events[0]["arm"]=="left"
+    assert events[0]["start_t"]==0
+    assert events[0]["end_t"]==.2
+
+def test_motion_rejects_missing_joint():
+    frames=[motion_frame(0,0),motion_frame(.1,.3),motion_frame(.2,.6)]
+    frames[1]["joints"][9]=None
+    assert movement_candidates(frames)==[]
+
+def test_smoothing_does_not_fill_missing_data():
+    frames=[motion_frame(0,0),motion_frame(.1,4),motion_frame(.2,0)]
+    assert smooth_frames(frames)[1]["joints"][9]==[0.,0.]
+    frames[1]["joints"][9]=None
+    assert smooth_frames(frames)[1]["joints"][9] is None
+
+def test_smoothing_does_not_cross_gap():
+    frames=[motion_frame(0,0),motion_frame(.5,4),motion_frame(.6,0)]
+    assert smooth_frames(frames)[1]["joints"][9]==[4,0.]
+
+def test_observations_require_coverage():
+    frames=[{"angles":{"left_knee":100}} for _ in range(5)]
+    assert observations(frames)["left_knee"]["median_deg"]==100
+    assert observations(frames+[{"angles":{}}]*3)=={}
