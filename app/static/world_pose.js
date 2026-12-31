@@ -54,6 +54,13 @@ function mountWorldPoseViewer(){
   const start=performance.now(),t0=Number(seek.value);play.textContent="Pause";
   timer=setInterval(()=>{seek.value=Math.min(duration(),t0+(performance.now()-start)/2000);render();if(Number(seek.value)>=duration()-.025)stop();},50);};
  seek.oninput=()=>{stop();render();};yaw.oninput=render;pitch.oninput=render;
+ root.addEventListener("rallysense-world-pose",event=>{
+  const {target,report}=event.detail||{};
+  if(!["actual","reference"].includes(target)||!validateWorldPose(report)||!report.frames.length)return;
+  stop();if(target==="actual")actual=report;else reference=report;
+  status.textContent="Extracted "+target+" loaded: "+report.frames.length+" model-estimated samples.";
+  seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
+ });
  root.append(info,inputs,status,row,controls,play,clock);render();
 }
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",mountWorldPoseViewer);
