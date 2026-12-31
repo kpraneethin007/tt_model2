@@ -25,6 +25,10 @@ Use a clip containing one visible player; ambiguous multi-person frames are reje
 
 The draft also supports direct single-player video extraction in the Estimated 3D motion lab. Select a local .task file obtained under appropriate model terms, select a cropped player/reference video (or reuse the main selected video), choose a start time and explicitly opt in. The pinned MediaPipe Tasks Vision 1.4.0 runtime is loaded from jsDelivr on demand. Google documents on-device inference and possible usage/performance metrics; review the consent notice. Processing is limited to 60 seconds and a 10 Hz sampling target, rejects ambiguous multiple detections, and loads retained model-estimated XYZ directly into the viewer. This path does not increase production server inference load. Runtime/model compatibility and real-browser inference still require manual validation. The supplied reference is not a validated correction.
 
+### Reference comparison
+
+The estimated 3D viewer allows a manual reference time offset and an optional proportion-matching transform. It uses medians of visible observed upper/lower arm and leg segment lengths (at least five samples) and preserves the reference limb directions while adapting lengths. Missing joints stay missing. These are model-estimated proportions, not measured anatomy, and the retargeted pose is an illustrative reference, not a validated personalized correction. The original reference file is unchanged. No automatic recommendation of a target posture is made.
+
 ## Release gates
 
 - Full regression on latest PR revision; real-video CPU/pose inference, browser upload, both viewers and comparison need end-to-end testing before production merge.
