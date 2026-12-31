@@ -46,7 +46,11 @@ def analyze_video(
         if use_learned_model and not pose_only and not model_path.exists():
             raise HTTPException(400,"The learned ball weights are not included in this repository. Add models/ball_indore.pt from your private tt-analytics repository or use classical mode.")
         calibration_mode = 'manual' if corners.strip() else 'automatic'
-        if not corners.strip():
+        if pose_only and not corners.strip():
+            calibration_mode = 'solo_uncalibrated'
+            corners = ''
+            stabilize = False
+        elif not corners.strip():
             corners = detect_video(source, start_s)
             if corners is None:
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue, green or grey table visible, or tap the four corners in manual calibration.')
@@ -92,7 +96,7 @@ def analyze_video(
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,
             "pose_metrics":summarize_poses(result.poses),
-            "coaching":coaching_report(result.poses),
+            "coaching":{**coaching_report(result.poses), "selection_mode":calibration_mode},
             "outputs":{"summary":f"/api/files/{job_id}/summary.json",
                        "rallies":f"/api/files/{job_id}/rallies.json",
                        "ball_track":f"/api/files/{job_id}/ball_track.csv",
@@ -102,6 +106,8 @@ def analyze_video(
                            "trajectory":"2D image trajectory; single-camera footage does not provide true 3D flight.",
                            "physics":"Bounce/hit events use image-velocity and table-plane geometry heuristics, not a validated 3D aerodynamic physics solver."}
         }
+        if calibration_mode == "solo_uncalibrated":
+            payload["diagnostics"]["warnings"].append("Solo practice: fixed camera, one visible player only; ambiguous frames omitted. No table calibration or persistent identity.")
         (job_dir/"result.json").write_text(json.dumps(payload,indent=2))
         logging.info("job=%s stage=completed frames=%s ball=%s poses=%s", job_id, result.frames_processed, len(result.ball), len(result.poses))
         return payload
