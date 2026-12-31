@@ -19,7 +19,7 @@ from ttanalytics.video import probe
 
 def crop_clip(source, dest, region):
     cap=cv2.VideoCapture(str(source))
-    fps=cap.get(cv2.CAP_PROP_FPS)
+    fps=probe(source).fps
     if not cap.isOpened() or not fps:
         raise RuntimeError("Unable to decode public fixture")
     w,h=int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -59,7 +59,7 @@ def main():
                     job_id=f"diagnostic{i}")
             count=result["coaching"]["players"]["near"]["samples"]
             print(json.dumps({"region":region,"pose_status":result["pose_status"],"frames":result["diagnostics"]["frames"],
-                "retained":count,"ball_samples":result["diagnostics"]["ball_samples"],"preview":bool(result["outputs"]["preview"])}))
+                "raw_pose_samples":len(result["poses"]),"retained":count,"ball_samples":result["diagnostics"]["ball_samples"],"preview":bool(result["outputs"]["preview"])}))
             assert result["pose_only"] and not result["trajectory"] and not result["rallies"]
             assert result["calibration"]["mode"]=="solo_uncalibrated"
             assert result["outputs"]["preview"]
