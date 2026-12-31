@@ -1,0 +1,29 @@
+# v0.7 experimental coaching development
+
+This draft extends the existing upload flow with a **Technique mode** checkbox. It still requires a calibrated table to select near/far players, but never initializes the ball detector in this mode. Pose is sampled at up to 10 Hz for clips of 60 seconds or less (3 Hz for longer clips) and remains optional in normal analysis. Use short clips to limit CPU cost. Near/far means table end, not a persistent player identity.
+
+## Motion review
+
+- The result includes normalized image-plane pose frames, raw 2D angles and coverage-gated joint statistics. Three-sample median smoothing does not invent missing joints or bridge a gap.
+- Sustained projected wrist motion relative to the shoulder is labeled an arm-motion candidate, NOT a confirmed hit, stroke type, or contact phase. The current thresholds are exploratory.
+- Save a motion JSON and import a prior recording for side-by-side comparison and timestamp-aligned playback. Use the same camera and selected end; elapsed-time alignment is not stroke-phase synchronization. Reference files are not automatically considered correct.
+- Coaching prompts link measured features to two research-grounded review topics. Drills are general suggestions pending a coach's review, not diagnoses. The research does not establish universal angle targets for our single-camera observations.
+
+## Optional estimated 3D motion lab
+
+The existing RTMPose output is 2D; it is never lifted by making up a Z coordinate. A separate offline exporter uses the MediaPipe Pose Landmarker model's estimated hip-relative world landmarks. See the official model documentation: https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker
+
+Install MediaPipe in a supported local Python environment (not the production server), and obtain a compatible local Pose Landmarker .task model after reviewing the model/license. The exporter does not download assets or send footage elsewhere.
+
+    pip install mediapipe opencv-python
+    python -m app.pose3d cropped_player.mp4 pose_landmarker_full.task actual.json --fps 10
+    python -m app.pose3d coach_reference.mp4 pose_landmarker_full.task reference.json --fps 10
+
+Use a clip containing one visible player; ambiguous multi-person frames are rejected. Model-inferred 3D is not motion-capture ground truth. Identity continuity, depth accuracy and speed are unvalidated. In the web dashboard's Estimated 3D motion lab import actual.json and reference.json, then rotate the view and synchronize by elapsed time. The viewer projects model XYZ coordinates as a simplified articulated figure, not a Blender skin/rig. No reference is labeled coach-approved by the software.
+
+## Release gates
+
+- Full regression on latest PR revision; real-video CPU/pose inference, browser upload, both viewers and comparison need end-to-end testing before production merge.
+- Obtain permitted, coach-reviewed reference motions and matched incorrect technique examples; validate the movement and diagnostic model on labeled footage.
+- A production corrected-avatar generation algorithm, validated stroke classification, table-free multi-person tracking and full 3D rig retargeting are not complete.
+- Existing Render main auto-deploy must be checked before any merge; avoid deploying this experimental branch until validation gates are met. No paid hosting changes.
