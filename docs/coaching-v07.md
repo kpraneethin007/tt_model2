@@ -21,6 +21,10 @@ Install MediaPipe in a supported local Python environment (not the production se
 
 Use a clip containing one visible player; ambiguous multi-person frames are rejected. Model-inferred 3D is not motion-capture ground truth. Identity continuity, depth accuracy and speed are unvalidated. In the web dashboard's Estimated 3D motion lab import actual.json and reference.json, then rotate the view and synchronize by elapsed time. The viewer projects model XYZ coordinates as a simplified articulated figure, not a Blender skin/rig. No reference is labeled coach-approved by the software.
 
+### Optional browser extraction
+
+The draft also supports direct single-player video extraction in the Estimated 3D motion lab. Select a local .task file obtained under appropriate model terms, select a cropped player/reference video (or reuse the main selected video), choose a start time and explicitly opt in. The pinned MediaPipe Tasks Vision 1.4.0 runtime is loaded from jsDelivr on demand. Google documents on-device inference and possible usage/performance metrics; review the consent notice. Processing is limited to 60 seconds and a 10 Hz sampling target, rejects ambiguous multiple detections, and loads retained model-estimated XYZ directly into the viewer. This path does not increase production server inference load. Runtime/model compatibility and real-browser inference still require manual validation. The supplied reference is not a validated correction.
+
 ## Release gates
 
 - Full regression on latest PR revision; real-video CPU/pose inference, browser upload, both viewers and comparison need end-to-end testing before production merge.
