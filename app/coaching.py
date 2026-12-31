@@ -80,6 +80,8 @@ def coaching_report(poses):
                 if valid[list(ids)].all():
                     a,b,c=ids; value=angle(xy[a],xy[b],xy[c])
                     if value is not None: angles[name]=round(value,1)
+            if frames and p.t<=frames[-1]['t']:
+                continue  # segment boundaries can repeat the same timestamp
             frames.append({"t":float(p.t),"joints":joints,"angles":angles})
         frames=smooth_frames(frames)
         candidates=movement_candidates(frames)
