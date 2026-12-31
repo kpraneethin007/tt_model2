@@ -63,9 +63,10 @@ function renderCoaching(data){
    },50);coachingPlaybackTimers.push(timer);};
   slider.addEventListener("input",()=>{stop();draw();});root.append(row,slider,play,label);redraw.push(draw);draw();
   const metrics=document.createElement("p");metrics.textContent=Object.entries(p.observations||{}).map(([k,v])=>k.replaceAll("_"," ")+": median "+v.median_deg+"°, 10–90% range "+v.p10_deg+"–"+v.p90_deg+"°").join(" · ")||"Insufficient joint coverage for summary.";root.append(metrics);
+  for(const prompt of (p.prompts||[])){const note=document.createElement("p");note.textContent=prompt.message;root.append(note);}
   const events=document.createElement("p");events.textContent=(p.movement_candidates||[]).length+" experimental arm-motion intervals (not confirmed strokes).";root.append(events);
   for(const event of (p.movement_candidates||[]).slice(0,20)){const btn=document.createElement("button");btn.type="button";btn.textContent=event.arm+" "+event.start_t+"–"+event.end_t+" s";btn.onclick=()=>{stop();let idx=p.frames.findIndex(f=>f.t>=event.start_t);slider.value=Math.max(0,idx);draw();};root.append(btn);}
  }
  const title=document.createElement("h4");title.textContent="General practice suggestions (not detected faults)";root.append(title);
- for(const lesson of Object.values(data.lessons)){const p=document.createElement("p");p.textContent=lesson.title+": "+lesson.drill+" (coach review pending)";root.append(p);}
+ for(const lesson of Object.values(data.lessons)){const p=document.createElement("p");p.textContent=lesson.title+": "+lesson.drill+" (coach review pending)";if(lesson.evidence)p.append(" "+lesson.evidence);if(lesson.source){const link=document.createElement("a");link.href=lesson.source;link.textContent=" Research source";link.target="_blank";link.rel="noopener noreferrer";p.append(link);}root.append(p);}
 }
