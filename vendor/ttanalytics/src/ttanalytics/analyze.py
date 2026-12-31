@@ -148,7 +148,7 @@ def cached_pose():
 def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     info = probe(video)
     fps = info.fps or 30.0
-    cal = TableCalibration.from_string(opts.corners)
+    cal = None if opts.pose_only and not opts.corners.strip() else TableCalibration.from_string(opts.corners)
     if opts.pose_only:
         det = None
     elif opts.ball_model:
@@ -162,7 +162,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
             fast_rally=opts.fast_rally,
             search_mask=_search_mask(cal, (info.height, info.width)),
         )
-    cam = CameraTracker() if opts.stabilize else None
+    cam = CameraTracker() if opts.stabilize and cal is not None else None
     if cam is not None:
         ref_t = opts.start_s if opts.corners_at_s is None else opts.corners_at_s
         for ref_idx, _, ref_frame in iter_frames(video, ref_t, 0.05):
@@ -240,9 +240,10 @@ def _draw_overlay(frame: np.ndarray, cal: TableCalibration, trail: list[BallObse
     def pts(arr) -> np.ndarray:
         return camera_apply(to_frame, np.asarray(arr, dtype=np.float64)).round().astype(np.int32)
 
-    cv2.polylines(out, [pts(cal.image_corners)], True, (255, 200, 0), 2)
-    net = pts(cal.net_line_px())
-    cv2.line(out, tuple(net[0]), tuple(net[1]), (255, 200, 0), 1)
+    if cal is not None:
+        cv2.polylines(out, [pts(cal.image_corners)], True, (255, 200, 0), 2)
+        net = pts(cal.net_line_px())
+        cv2.line(out, tuple(net[0]), tuple(net[1]), (255, 200, 0), 1)
     if trail:
         tp = pts([[o.x, o.y] for o in trail])
         for k in range(1, len(trail)):
@@ -258,7 +259,7 @@ def _draw_overlay(frame: np.ndarray, cal: TableCalibration, trail: list[BallObse
 def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | Path) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    cal = TableCalibration.from_string(opts.corners)
+    cal = None if opts.pose_only and not opts.corners.strip() else TableCalibration.from_string(opts.corners)
     summary = result.summary()
 
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -275,7 +276,7 @@ def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | 
     stills.mkdir(exist_ok=True)
     by_frame = {o.frame: o for o in result.ball}
     wanted = {r.bounces[-1].frame: r for r in result.rallies if r.bounces}
-    for idx, _, frame in iter_frames(result.info.path, opts.start_s, opts.max_s):
+    for idx, _, frame in (iter_frames(result.info.path, opts.start_s, opts.max_s) if wanted else ()):
         r = wanted.get(idx)
         if r is None:
             continue
