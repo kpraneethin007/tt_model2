@@ -63,3 +63,14 @@ def test_observations_require_coverage():
 def test_duplicate_timestamp_not_exported():
     p=sample()
     assert coaching_report([p,p])["players"]["near"]["samples"]==1
+
+from app.coaching import coaching_prompts
+
+def test_review_prompts_abstain_when_no_evidence():
+    assert coaching_prompts({},[])==[]
+    assert coaching_prompts({"left_elbow":{}},[])==[]
+
+def test_review_prompts_link_to_measured_features():
+    prompts=coaching_prompts({"left_knee":{}},[{}])
+    assert [p["lesson"] for p in prompts]==["stance","arm"]
+    assert prompts[0]["evidence_joints"]==["left_knee"]
