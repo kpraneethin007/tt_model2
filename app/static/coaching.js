@@ -28,7 +28,7 @@ function renderCoaching(data){
  exportButton.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="rallysense-motion.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const input=document.createElement("input");input.type="file";input.accept=".json,application/json";input.setAttribute("aria-label","Load previous motion session");
  const refStatus=document.createElement("p");refStatus.textContent="Optional: load a previous session for comparison. Use the same camera angle and player end. Not a validated correction.";
- input.onchange=async()=>{reference=null;try{const file=input.files[0];if(!file||file.size>10*1024*1024)throw Error("Select a motion JSON under 10 MB");const candidate=JSON.parse(await file.text());if(!validateCoachingReference(candidate))throw Error("Invalid RallySense motion report");reference=candidate;refStatus.textContent="Reference loaded. Elapsed-time alignment only; not stroke-phase aligned or coach approved.";}catch(e){refStatus.textContent=e.message;}redraw.forEach(fn=>fn());};
+ input.onchange=async()=>{reference=null;try{const file=input.files[0];if(!file||file.size>10*1024*1024)throw Error("Select a motion JSON under 10 MB");const candidate=JSON.parse(await file.text());if(!validateCoachingReference(candidate))throw Error("Invalid RallySense motion report");if((candidate.selection_mode==="solo_uncalibrated")!==(data.selection_mode==="solo_uncalibrated"))throw Error("Compare sessions with the same selection mode");reference=candidate;refStatus.textContent="Reference loaded. Elapsed-time alignment only; not stroke-phase aligned or coach approved.";}catch(e){refStatus.textContent=e.message;}redraw.forEach(fn=>fn());};
  root.append(exportButton,input,refStatus);
  const edges=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
  function canvas(){const c=document.createElement("canvas");c.width=360;c.height=320;c.style.width="100%";c.style.maxWidth="360px";return c;}
@@ -40,7 +40,8 @@ function renderCoaching(data){
   ctx.fillStyle="#e1e8ef";for(const q of f.joints){if(!q)continue;ctx.beginPath();ctx.arc(...pt(q),4,0,2*Math.PI);ctx.fill();}
  }
  for(const [side,p] of Object.entries(data.players)){
-  const h=document.createElement("h4");h.textContent=side+" table end (not persistent identity)";root.append(h);
+  if(data.selection_mode==="solo_uncalibrated"&&side==="far")continue;
+  const h=document.createElement("h4");h.textContent=data.selection_mode==="solo_uncalibrated"?"Solo subject (identity not verified)":side+" table end (not persistent identity)";root.append(h);
   if(!p.frames.length){const msg=document.createElement("p");msg.textContent=p.status;root.append(msg);continue;}
   const row=document.createElement("div");row.className="grid";
   const c=canvas(), refCanvas=canvas();
