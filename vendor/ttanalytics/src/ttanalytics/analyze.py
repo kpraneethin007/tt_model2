@@ -49,6 +49,7 @@ class AnalysisOptions:
     clips: bool = False
     preview_video: bool = False
     ball_model: str | None = None  # trained detector; default is the classical one
+    pose_only: bool = False  # skip ball inference; still use court calibration
 
 
 @dataclass
@@ -147,7 +148,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     info = probe(video)
     fps = info.fps or 30.0
     cal = TableCalibration.from_string(opts.corners)
-    if opts.ball_model:
+    if opts.pose_only:
+        det = None
+    elif opts.ball_model:
         from .learned import LearnedBallDetector
 
         det = LearnedBallDetector(opts.ball_model)
@@ -180,7 +183,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     pose_every = max(1, int(round(fps / opts.pose_fps)))
 
     from .ball_validation import spatial_filter, confirmed_tracklets
-    validation_mask = _search_mask(cal, (info.height, info.width))
+    validation_mask = None if opts.pose_only else _search_mask(cal, (info.height, info.width))
     cands: dict[int, list[BallObservation]] = {}
     poses = []
     n = 0
@@ -188,7 +191,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     for idx, t, frame in iter_frames(video, opts.start_s, opts.max_s):
         H = cam.update(idx, frame) if cam is not None else np.eye(3)
         homographies[idx] = H
-        if H is None:
+        if det is None:
+            pass
+        elif H is None:
             # Frame can't be placed relative to the table (a cut, blur, camera pointing away).
             det.reset()
             cands[idx] = []
@@ -200,7 +205,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
         n += 1
         if opts.progress and n % 5 == 0:
             expected=max(1,(opts.max_s or 30)*fps)
-            opts.progress("Tracking ball and players",min(80,10+int(70*n/expected)))
+            opts.progress("Tracking players" if opts.pose_only else "Tracking ball and players",min(80,10+int(70*n/expected)))
+    if opts.pose_only:
+        return AnalysisResult(info, n, time.perf_counter() - t0, [], [], poses, pose_status, homographies)
     # Gate and speed limits in pixels per frame, from the table's size in the image.
     ppc = px_per_cm(cal)
     gate = max(20.0, MAX_PREDICTION_ERROR_CM_S / fps * ppc)
