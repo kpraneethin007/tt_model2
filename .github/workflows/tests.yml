@@ -30,3 +30,15 @@ jobs:
         run: pytest -q tests
       - name: Compile Python modules
         run: python -m compileall -q app vendor/ttanalytics/src
+      - name: Real video pose diagnostic (public fixture, no accuracy claim)
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/v07-coaching'
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          PYTHONPATH: .
+          OMP_NUM_THREADS: '1'
+        run: |
+          fixture="$(mktemp --suffix=.webm)"
+          trap 'rm -f "$fixture"' EXIT
+          curl --fail --location --retry 2 --connect-timeout 15 --max-time 90 --user-agent 'RallySense integration smoke test (GitHub Actions; public CC BY-SA fixture)' 'https://upload.wikimedia.org/wikipedia/commons/2/2e/Table_tennis.webm' --output "$fixture"
+          python tests/real_video_diagnostic.py "$fixture"
