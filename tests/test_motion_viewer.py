@@ -10,13 +10,22 @@ def test_browser_motion_helpers():
     script=r"""
 const vm=require('node:vm'), fs=require('node:fs'), assert=require('node:assert/strict');
 const ctx=vm.createContext({});
-for(const f of ['coaching.js','world_pose.js']){
+for(const f of ['coaching.js','world_pose.js','world_pose_extract.js']){
  vm.runInContext(fs.readFileSync('app/static/'+f,'utf8'),ctx);
 }
 const get=s=>vm.runInContext(s,ctx);
 assert.equal(get('coachingNearest([{t:0},{t:1}],.5)'),null);
 assert.equal(get('coachingNearest([{t:0},{t:1}],.95).t'),1);
 assert.equal(get('coachingNearest([],0)'),null);
+assert.equal(get('convertBrowserWorldPose({})'),null);
+get('var l=Array.from({length:33},(_,i)=>({x:i/100,y:.1,z:.2,visibility:.9}));var prediction={landmarks:[l],worldLandmarks:[l]}');
+assert.equal(get('convertBrowserWorldPose(prediction)[9][0]'),.15);
+assert.equal(get('convertBrowserWorldPose({landmarks:[l,l],worldLandmarks:[l,l]})'),null);
+get('l[15].visibility=.1');
+assert.equal(get('convertBrowserWorldPose(prediction)[9]'),null);
+get('l[11].visibility=.1');
+assert.equal(get('convertBrowserWorldPose(prediction)'),null);
+assert.equal(get('validateWorldPose(browserWorldReport([{t:0,joints:Array(17).fill([0,0,1])}]))'),true);
 assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{t:0,joints:Array(17).fill([0,0,1])}]})'),true);
 assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{t:0,joints:Array(17).fill([0,0])}]})'),false);
 assert.equal(get('validateWorldPose({schema:"rallysense-world-pose-v1",frames:[{t:0,joints:Array(17).fill(null)},{t:0,joints:Array(17).fill(null)}]})'),false);
