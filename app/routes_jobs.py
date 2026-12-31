@@ -19,10 +19,10 @@ def get_output(job_id: str,name: str):
 @router.post("/api/analyze", status_code=202)
 def submit(video: UploadFile=File(...), corners: str=Form(""), ball_color: str=Form("white"),
            stabilize: bool=Form(True), enable_pose: bool=Form(False), use_learned_model: bool=Form(False),
-           start_s: float=Form(0.0), duration_s: float | None=Form(None), fast_rally: bool=Form(False)):
+           start_s: float=Form(0.0), duration_s: float | None=Form(None), fast_rally: bool=Form(False), pose_only: bool=Form(False)):
     try:
         return JOBS.submit(video, dict(corners=corners,ball_color=ball_color,stabilize=stabilize,
-            enable_pose=enable_pose,use_learned_model=use_learned_model,start_s=start_s,duration_s=duration_s,fast_rally=fast_rally))
+            enable_pose=enable_pose,use_learned_model=use_learned_model,start_s=start_s,duration_s=duration_s,fast_rally=fast_rally,pose_only=pose_only))
     finally:
         video.file.close()
 

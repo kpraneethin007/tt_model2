@@ -7,6 +7,7 @@ from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
 from app.pose_metrics import summarize_poses
+from app.coaching import coaching_report
 from app.match_segments import analyze_segments
 
 ANALYSIS_LOCK = threading.Lock()
@@ -21,6 +22,7 @@ def analyze_video(
     start_s: float = Form(0.0),
     duration_s: float | None = Form(None),
     fast_rally: bool = False,
+    pose_only: bool = False,
     job_id: str | None = None,
     progress=None,
 ):
@@ -41,21 +43,25 @@ def analyze_video(
         info = probe(source)
         logging.info("job=%s stage=calibration", job_id)
         model_path = ROOT / "models" / "ball_indore.pt"
-        if use_learned_model and not model_path.exists():
+        if use_learned_model and not pose_only and not model_path.exists():
             raise HTTPException(400,"The learned ball weights are not included in this repository. Add models/ball_indore.pt from your private tt-analytics repository or use classical mode.")
         calibration_mode = 'manual' if corners.strip() else 'automatic'
-        if not corners.strip():
+        if pose_only and not corners.strip():
+            calibration_mode = 'solo_uncalibrated'
+            corners = ''
+            stabilize = False
+        elif not corners.strip():
             corners = detect_video(source, start_s)
             if corners is None:
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue, green or grey table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
-            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s if duration_s is not None else info.duration_s-start_s)), pose=enable_pose, fast_rally=fast_rally,
-            ball_model=str(model_path) if use_learned_model else None,
+            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s if duration_s is not None else info.duration_s-start_s)), pose=enable_pose or pose_only, fast_rally=fast_rally, pose_only=pose_only,
+            ball_model=str(model_path) if use_learned_model and not pose_only else None,
         )
         opts.progress = progress
         opts.preview_video = True
-        opts.pose_fps = 3.0
+        opts.pose_fps = 10.0 if opts.max_s <= 60 else 3.0
         if not ANALYSIS_LOCK.acquire(blocking=False):
             raise HTTPException(429, "Another analysis is running. Please retry after it completes.")
         try:
@@ -85,11 +91,12 @@ def analyze_video(
             if dt>0 and b.frame-a.frame<=3 and not (a.interpolated or b.interpolated):
                 speed.append({"t":b.t,"image_speed_px_s":round(((b.x-a.x)**2+(b.y-a.y)**2)**0.5/dt,1)})
         payload = {
-            "job_id":job_id,"diagnostics":{"frames":result.frames_processed,"ball_samples":len(result.ball),"warnings":(["No ball trajectory detected. Check calibration and ball visibility."] if not result.ball else []) + (["No rallies detected. Tracking may be incomplete."] if not result.rallies else [])},"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
+            "job_id":job_id,"pose_only":pose_only,"diagnostics":{"frames":result.frames_processed,"ball_samples":len(result.ball),"warnings":(["No ball trajectory detected. Check calibration and ball visibility."] if not result.ball and not pose_only else []) + (["No rallies detected. Tracking may be incomplete."] if not result.rallies and not pose_only else [])},"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
             "trajectory":trajectory,"image_plane_speed":speed,
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,
             "pose_metrics":summarize_poses(result.poses),
+            "coaching":{**coaching_report(result.poses), "selection_mode":calibration_mode},
             "outputs":{"summary":f"/api/files/{job_id}/summary.json",
                        "rallies":f"/api/files/{job_id}/rallies.json",
                        "ball_track":f"/api/files/{job_id}/ball_track.csv",
@@ -99,6 +106,8 @@ def analyze_video(
                            "trajectory":"2D image trajectory; single-camera footage does not provide true 3D flight.",
                            "physics":"Bounce/hit events use image-velocity and table-plane geometry heuristics, not a validated 3D aerodynamic physics solver."}
         }
+        if calibration_mode == "solo_uncalibrated":
+            payload["diagnostics"]["warnings"].append("Solo practice: fixed camera, one visible player only; ambiguous frames omitted. No table calibration or persistent identity.")
         (job_dir/"result.json").write_text(json.dumps(payload,indent=2))
         logging.info("job=%s stage=completed frames=%s ball=%s poses=%s", job_id, result.frames_processed, len(result.ball), len(result.poses))
         return payload

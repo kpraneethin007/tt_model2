@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -49,6 +50,7 @@ class AnalysisOptions:
     clips: bool = False
     preview_video: bool = False
     ball_model: str | None = None  # trained detector; default is the classical one
+    pose_only: bool = False  # skip ball inference; still use court calibration
 
 
 @dataclass
@@ -146,8 +148,10 @@ def cached_pose():
 def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     info = probe(video)
     fps = info.fps or 30.0
-    cal = TableCalibration.from_string(opts.corners)
-    if opts.ball_model:
+    cal = None if opts.pose_only and not opts.corners.strip() else TableCalibration.from_string(opts.corners)
+    if opts.pose_only:
+        det = None
+    elif opts.ball_model:
         from .learned import LearnedBallDetector
 
         det = LearnedBallDetector(opts.ball_model)
@@ -158,7 +162,7 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
             fast_rally=opts.fast_rally,
             search_mask=_search_mask(cal, (info.height, info.width)),
         )
-    cam = CameraTracker() if opts.stabilize else None
+    cam = CameraTracker() if opts.stabilize and cal is not None else None
     if cam is not None:
         ref_t = opts.start_s if opts.corners_at_s is None else opts.corners_at_s
         for ref_idx, _, ref_frame in iter_frames(video, ref_t, 0.05):
@@ -177,10 +181,10 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
                 pose_status = f"failed: {e}"
         else:
             pose_status = "not installed (pip install -e .[pose])"
-    pose_every = max(1, int(round(fps / opts.pose_fps)))
+    pose_every = max(1, math.ceil(fps / opts.pose_fps))
 
     from .ball_validation import spatial_filter, confirmed_tracklets
-    validation_mask = _search_mask(cal, (info.height, info.width))
+    validation_mask = None if opts.pose_only else _search_mask(cal, (info.height, info.width))
     cands: dict[int, list[BallObservation]] = {}
     poses = []
     n = 0
@@ -188,7 +192,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
     for idx, t, frame in iter_frames(video, opts.start_s, opts.max_s):
         H = cam.update(idx, frame) if cam is not None else np.eye(3)
         homographies[idx] = H
-        if H is None:
+        if det is None:
+            pass
+        elif H is None:
             # Frame can't be placed relative to the table (a cut, blur, camera pointing away).
             det.reset()
             cands[idx] = []
@@ -200,7 +206,9 @@ def analyze(video: str | Path, opts: AnalysisOptions) -> AnalysisResult:
         n += 1
         if opts.progress and n % 5 == 0:
             expected=max(1,(opts.max_s or 30)*fps)
-            opts.progress("Tracking ball and players",min(80,10+int(70*n/expected)))
+            opts.progress("Tracking players" if opts.pose_only else "Tracking ball and players",min(80,10+int(70*n/expected)))
+    if opts.pose_only:
+        return AnalysisResult(info, n, time.perf_counter() - t0, [], [], poses, pose_status, homographies)
     # Gate and speed limits in pixels per frame, from the table's size in the image.
     ppc = px_per_cm(cal)
     gate = max(20.0, MAX_PREDICTION_ERROR_CM_S / fps * ppc)
@@ -232,9 +240,10 @@ def _draw_overlay(frame: np.ndarray, cal: TableCalibration, trail: list[BallObse
     def pts(arr) -> np.ndarray:
         return camera_apply(to_frame, np.asarray(arr, dtype=np.float64)).round().astype(np.int32)
 
-    cv2.polylines(out, [pts(cal.image_corners)], True, (255, 200, 0), 2)
-    net = pts(cal.net_line_px())
-    cv2.line(out, tuple(net[0]), tuple(net[1]), (255, 200, 0), 1)
+    if cal is not None:
+        cv2.polylines(out, [pts(cal.image_corners)], True, (255, 200, 0), 2)
+        net = pts(cal.net_line_px())
+        cv2.line(out, tuple(net[0]), tuple(net[1]), (255, 200, 0), 1)
     if trail:
         tp = pts([[o.x, o.y] for o in trail])
         for k in range(1, len(trail)):
@@ -250,7 +259,7 @@ def _draw_overlay(frame: np.ndarray, cal: TableCalibration, trail: list[BallObse
 def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | Path) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    cal = TableCalibration.from_string(opts.corners)
+    cal = None if opts.pose_only and not opts.corners.strip() else TableCalibration.from_string(opts.corners)
     summary = result.summary()
 
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -267,7 +276,7 @@ def write_outputs(result: AnalysisResult, opts: AnalysisOptions, out_dir: str | 
     stills.mkdir(exist_ok=True)
     by_frame = {o.frame: o for o in result.ball}
     wanted = {r.bounces[-1].frame: r for r in result.rallies if r.bounces}
-    for idx, _, frame in iter_frames(result.info.path, opts.start_s, opts.max_s):
+    for idx, _, frame in (iter_frames(result.info.path, opts.start_s, opts.max_s) if wanted else ()):
         r = wanted.get(idx)
         if r is None:
             continue
