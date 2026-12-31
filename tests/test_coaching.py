@@ -59,3 +59,7 @@ def test_observations_require_coverage():
     frames=[{"angles":{"left_knee":100}} for _ in range(5)]
     assert observations(frames)["left_knee"]["median_deg"]==100
     assert observations(frames+[{"angles":{}}]*3)=={}
+
+def test_duplicate_timestamp_not_exported():
+    p=sample()
+    assert coaching_report([p,p])["players"]["near"]["samples"]==1
