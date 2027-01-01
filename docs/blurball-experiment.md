@@ -50,3 +50,24 @@ The camera experiment used 1920 × 1080 footage at approximately 30 FPS. There w
 The revised run reported 106 direct measurements over 252 output frames and no interpolations. It processed 3.78 frames/s under concurrent CPU load. On the 13 eligible development frames, median error of reported points was 0.90 pixels. The comparison is biased by a small contiguous sequence, manual court selection and prior exposure of the baseline to this recording. The networks process different inputs. The identical hit counts for motion alone and the revised hybrid do not establish a neural improvement. No background rejection rate, independent precision, general recall or release claim can be made from these samples. The first-pass video also shows false locks on clothing and numbers. Avoid using tracker-derived labels for independent testing.
 
 The private review now has 590 frame records across two same-court clips. Of these, 394 have provisional visible endpoints and 196 remain unknown. The new visual checks were on candidate-centered crops. They can miss the true ball elsewhere in the frame and require full-frame temporal verification before acceptance. The real training and release gates remain closed.
+
+## Single-session development run
+
+The footage belongs to one tournament. Treat the whole event as one group. The standard training gate above still requires independent groups. An explicit pilot accepts only a single train-only group with verified video hashes and permission records. Use a separate manifest with review=pilot_visual for provisional observations. Keep these observations out of acceptance and benchmark data. Checkpoints carry scope=single_session_training_only and cannot resume as standard runs.
+
+    python -m scripts.blur_train ../private/pilot --real ../private/videos ../private/pilot-ledger.csv ../private/pilot-labels.csv --pilot --steps 300
+    python -m scripts.blur_synthetic_eval ../private/pilot/weights.pt
+
+The CPU run started from random weights with seed 310. Each of 300 updates combined two draws with replacement from 256 provisional visible triplets across two recordings and two simulated triplets. Unknown and occluded observations contributed no negative targets. The exported weights have SHA-256 `e2a986aeb899944b2e2fe115676921c594cd2c2fd6771706ad70e6731461146e`. The middle-frame synthetic probe found 200 of 200 simulated positives but activated on 15 of 56 empty patches. The earlier synthetic-only run activated on two. The training lengths differ and this probe measures a different output channel from the final-frame score used in tracking.
+
+On another recording from this event, the network initially scored the following frame for each motion proposal. The corrected crop window ends on the proposal frame. When two preceding frames are unavailable the tracker uses motion alone. A short jump exceeding the speed limit can now be replaced with nearby measured candidates when both boundary velocities agree and a majority of intervening frames have supporting measurements. Single-frame interpolation remains flagged separately.
+
+| Development comparison | Direct centers within three native pixels of 23 provisional centers |
+| --- | ---: |
+| General BallNet in-court peak | 16 |
+| Mixed pilot before tracking fixes | 18 |
+| Synthetic-only before tracking fixes | 19 |
+| Mixed pilot after fixes | 22 |
+| Synthetic-only after fixes | 22 |
+
+These center-only observations are from one short rally used to debug tracking. The General model had prior exposure to this clip. Neither hybrid result establishes an independent performance estimate or an advantage from real-data training. The revised pilot processed 63 output frames at 2.78 frames/s on a shared CPU, with 46 measurements and one interpolated point. The other frames have no output point. No absent-frame or fast-blur benchmark was possible from the center-only observations. Keep production selection disabled pending independent validation and testing.

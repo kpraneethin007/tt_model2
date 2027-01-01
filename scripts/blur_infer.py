@@ -36,15 +36,21 @@ def hybrid(video,rows,weights,diameter):
     timeline=[]
     start=time.perf_counter()
     try:
-        cap.set(1,rows[0]['frame']-1)
+        # Proposals use symmetric neighbours, but real supervision is on
+        # the final frame of a causal triplet.
+        first=rows[0]['frame']
+        cap.set(1,max(0,first-2))
         for i,row in enumerate(rows):
             if row['frame']!=rows[0]['frame']+i:
                 raise ValueError('Require contiguous frame records')
-            for _ in range(3 if i==0 else 1):
+            for _ in range(min(first+1,3) if i==0 else 1):
                 ok,f=cap.read()
                 if not ok:
                     raise ValueError('Missing input frame')
                 window.append(f)
+            if len(window)<3:
+                timeline.append(row['candidates'])
+                continue
             candidates=row['candidates']
             points=[]
             if candidates:

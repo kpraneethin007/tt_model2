@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 
-def preflight(video_root, ledger_path):
+def preflight(video_root, ledger_path, *, pilot=False):
     root = Path(video_root).resolve()
     groups, digests, splits = {}, {}, set()
     with Path(ledger_path).open(newline='', encoding='utf-8') as f:
@@ -34,7 +34,10 @@ def preflight(video_root, ledger_path):
             if groups.setdefault(group, split) != split:
                 raise ValueError(f'{name}: session leakage')
             splits.add(split)
-    if splits != {'train', 'val', 'test'}:
+    if pilot:
+        if splits != {'train'} or len(groups) != 1:
+            raise ValueError('Pilot requires exactly one training session and no evaluation rows')
+    elif splits != {'train', 'val', 'test'}:
         raise ValueError('independent train, val and test groups required')
     return {'videos': len(digests), 'session_groups': len(groups)}
 

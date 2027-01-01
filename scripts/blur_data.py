@@ -17,8 +17,9 @@ def read(path):
 
 
 class RealCrops:
-    def __init__(self, root, ledger, manifest):
-        preflight(root, ledger)
+    def __init__(self, root, ledger, manifest, *, pilot=False):
+        preflight(root, ledger, pilot=pilot)
+        self.pilot = pilot
         validate(manifest)
         self.digest = hashlib.sha256(Path(ledger).read_bytes()+b'\0'+Path(manifest).read_bytes()).hexdigest()
         approved = {r['video']:r for r in read(ledger)}
@@ -30,8 +31,8 @@ class RealCrops:
                 raise ValueError('Manifest does not match approval ledger')
             if row['split']!='train' or row['state'] in ('unknown','occluded'):
                 continue
-            if row.get('review')!='accepted' or not row.get('court'):
-                raise ValueError('Require accepted review and court')
+            if row.get('review') != ('pilot_visual' if pilot else 'accepted') or not row.get('court'):
+                raise ValueError('Review does not match training mode or missing court')
             by_video.setdefault(row['video'],{})[int(row['frame'])] = row
         self.samples = []
         for name, labels in by_video.items():

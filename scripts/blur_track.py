@@ -118,7 +118,41 @@ def link(sequence, diameter, fps):
             selected.append(None)
             continue
         selected.append(dict(items[k],confidence=min(.99,rank[k]/5)))
-    return selected
+    return repair_jumps(selected,sequence,diameter,fps)
+
+
+def repair_jumps(selected,sequence,diameter,fps):
+    """Reconnect short false locks only when both measured velocities agree."""
+    result=list(selected)
+    limit=diameter*650/fps
+    for i in range(2,len(result)-2):
+        if not all(result[i-2:i+1]):
+            continue
+        a,b,c=[np.asarray(p['center']) for p in result[i-2:i+1]]
+        if np.linalg.norm(c-b)<=limit or np.linalg.norm(b-a)>limit:
+            continue
+        for j in range(i+1,min(i+round(fps*.3)+1,len(result)-1)):
+            if not result[j] or not result[j+1]:
+                continue
+            d,e=[np.asarray(p['center']) for p in result[j:j+2]]
+            v=(d-b)/(j-i+1)
+            if not diameter*25/fps<np.linalg.norm(v)<limit:
+                continue
+            if max(np.linalg.norm(v-(b-a)),np.linalg.norm(v-(e-d)))>diameter:
+                continue
+            # Retain only real proposals near the bridge. Missing measurements
+            # stay empty for the separate one-frame interpolation stage.
+            recovered=[]
+            for k in range(i,j):
+                predicted=b+(k-i+1)*v
+                nearby=[p for p in sequence[k] if p['score']>=.25 and
+                        np.linalg.norm(predicted-p['center'])<=diameter]
+                best=max(nearby,key=lambda p:p['score'],default=None)
+                recovered.append(dict(best,confidence=min(.95,best['score'])) if best else None)
+            if sum(bool(p) for p in recovered)*2>len(recovered):
+                result[i:j]=recovered
+                break
+    return result
 
 
 def fill(track,diameter,fps):

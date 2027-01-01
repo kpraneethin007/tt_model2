@@ -75,6 +75,8 @@ def run(out, steps, seed, resume=False, real=None):
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     config = dict(seed=seed, revision=REVISION, init='random', batch=4, lr=.0008,
                   device=device, real_digest=real.digest if real else None)
+    if real is not None and real.pilot:
+        config['scope'] = 'single_session_training_only'
     model = build().to(device, memory_format=torch.channels_last)
     opt = torch.optim.AdamW(model.parameters(), lr=config['lr'])
     path = out/'latest.pt'
@@ -128,9 +130,13 @@ if __name__ == '__main__':
     p.add_argument('--seed',type=int,default=310)
     p.add_argument('--resume',action='store_true')
     p.add_argument('--real',nargs=3,metavar=('VIDEOS','LEDGER','MANIFEST'))
+    p.add_argument('--pilot', action='store_true',
+                   help='Single-session development only. Requires a training-only ledger.')
     args = p.parse_args()
+    if args.pilot and not args.real:
+        p.error('--pilot requires --real')
     data = None
     if args.real:
         from .blur_data import RealCrops
-        data = RealCrops(*args.real)
+        data = RealCrops(*args.real, pilot=args.pilot)
     run(args.out,args.steps,args.seed,args.resume,data)
