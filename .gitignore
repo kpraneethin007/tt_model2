@@ -3,3 +3,10 @@ __pycache__/
 *.mp4
 *.csv
 .env
+
+/data/
+*.pt
+*.onnx
+*.npz
+*.mov
+*.webm

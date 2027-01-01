@@ -77,7 +77,10 @@ class PoseEstimator:
             from .camera import apply
 
             kps = [apply(H_to_ref, k).astype(np.float32) for k in kps]
-        return choose_players(frame_idx, t, kps, [np.asarray(s, dtype=np.float32) for s in scores], cal)
+        scs = [np.asarray(s, dtype=np.float32) for s in scores]
+        if cal is None:
+            return choose_single_player(frame_idx, t, kps, scs)
+        return choose_players(frame_idx, t, kps, scs, cal)
 
 
 def end_of(hip_cm: np.ndarray) -> tuple[str, float] | None:
@@ -109,3 +112,17 @@ def choose_players(frame_idx: int, t: float, keypoints: list[np.ndarray], scores
         if end not in best or dist < best[end][0]:
             best[end] = (dist, kp, sc)
     return [PlayerPose(frame_idx, t, end, best[end][1], best[end][2]) for end in ("near", "far") if end in best]
+
+
+def choose_single_player(frame_idx, t, keypoints, scores):
+    """Uncalibrated, fixed-camera solo practice. Reject ambiguous detections."""
+    if len(keypoints) != 1 or len(scores) != 1:
+        return []
+    kp, sc = np.asarray(keypoints[0]), np.asarray(scores[0])
+    if kp.shape != (17, 2) or sc.shape != (17,):
+        return []
+    visible = np.isfinite(kp).all(axis=1) & np.isfinite(sc) & (sc >= .5)
+    if visible.sum() < 6 or not visible[[5, 6, 11, 12]].all():
+        return []
+    # Reuse the first report slot; the API labels it as solo, not a table end.
+    return [PlayerPose(frame_idx, t, "near", kp, sc)]
