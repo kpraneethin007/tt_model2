@@ -1,0 +1,8 @@
+# BlurBall incremental review — 2027-01-01
+
+- All 25 source files downloaded; 1,162,456,862 bytes and 25 distinct SHA-256 digests (exact duplicates only; near-duplicate review remains open).
+- Container metadata reports 70,023 frames; actual sequential decoder counts verified for 19 clips totaling 24,077 frames. The remaining six clips still need decoding. Coded raster dimensions and display rotation must be distinguished for portrait clips.
+- First contiguous review: 24 frames, 15 visible blur streaks with approximate visually measured endpoints, nine unknown, zero confirmed absent frames, one static background distractor (not a full-frame negative). These are not independent samples and not yet approved as a training set.
+- Session grouping and provenance need further review. Edited footage with previous detector overlays is excluded; broadcast/social clips are held pending source/session review. The user's commercial training authorization is recorded privately; do not publish footage, private identifiers, or annotated images here.
+- Private incremental checkpoint and inventory are saved in the existing Drive work folder under `RallySense_BlurBall_Work`, file `checkpoint_20270101_v2.json`. Resume from the newest checkpoint rather than repeating the reviewed frames; new checkpoints should be versioned privately. `scripts/blur_review_checkpoint.py` validated the checkpoint; its six focused tests passed locally.
+- No new model weights or performance claims. GPU unavailable in the local runtime. Continue independent-session review before any training. No merge or deployment.

@@ -3,3 +3,13 @@ __pycache__/
 *.mp4
 *.csv
 .env
+
+# Private research data and model artifacts
+/blur-private/
+/data/*/
+*.pt
+*.pth
+*.onnx
+*.mov
+*.webm
+*.mkv
