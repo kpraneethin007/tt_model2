@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
+<defs>
+<linearGradient id="surface" x2=".85" y2=".45"><stop stop-color="#035747"/><stop offset="1" stop-color="#18a584"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".3" stop-color="white"/></linearGradient>
+<mask id="m"><path fill="url(#fade)" d="M0 0H600V200H0z"/></mask>
+<radialGradient id="ball" cx=".32" cy=".23" r=".8"><stop stop-color="#ffd39a"/><stop offset=".52" stop-color="#ff8a3d"/><stop offset="1" stop-color="#e85216"/></radialGradient>
+<pattern id="mesh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="skewY(10)"><path d="M0 5V0H5" stroke="#a1c4b4" stroke-width="1" fill="none"/></pattern>
+</defs>
+<g mask="url(#m)">
+<path d="M0 190L365 94 715 148V260H0" fill="url(#surface)" stroke="#bfeada" stroke-width="3"/>
+<path d="M70 226L530 120" stroke="#a1e0cb" stroke-width="2"/>
+<path d="M179 147L640 226V160L179 98Z" fill="#0c302e"/>
+<path d="M179 147L640 226V160L179 98Z" fill="url(#mesh)"/>
+<path d="M179 98L640 160" stroke="#f3f7e7" stroke-width="5"/>
+<path d="M179 95V152" stroke="#082b29" stroke-width="9"/>
+<path d="M176 96V150" stroke="#62837b" stroke-width="2"/>
+<path d="M-25 68Q54 64 115 172 Q251 -40 403 62 T650 163" stroke="#d3f8d7" stroke-width="2" stroke-dasharray="6 6" fill="none"/>
+<ellipse cx="115" cy="172" rx="8" ry="3.5" fill="white"/>
+<circle cx="403" cy="62" r="22" fill="url(#ball)"/>
+</g></svg>

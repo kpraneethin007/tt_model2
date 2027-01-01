@@ -13,15 +13,16 @@ function renderShots(data) {
   if(tag==='button')el.type='button';
   parent.append(el);return el;
  };
- add(panel,'h2','Shot review · v0.8');
+ add(panel,'h2','Shot review');
  add(panel,'p',report.status);
  if(!report.players.near)return;
  const name=side=>report.players[side]&&data.calibration.mode==='solo_uncalibrated'?'Solo player':side+' end';
- add(panel,'p','Audio '+report.audio+' · Racket '+report.racket_status+' · Validated classifier heads '+(report.heads.join(', ')||'unavailable'));
- add(panel,'p','Times use the original video. Wrist coverage is the share of usable motion samples with a visible wrist. Phase names indicate estimates.');
+ const info=add(panel,'details');add(info,'summary','Tracking details');
+ add(info,'p','Audio '+report.audio+' · Racket '+report.racket_status+' · Validated classifier heads '+(report.heads.join(', ')||'unavailable'));
+ add(info,'p','Times use the original video. Wrist coverage is the share of usable motion samples with a visible wrist. Phase names indicate estimates.');
  const jumps=add(panel,'div');jumps.className='grid';
  const details=add(panel,'div');
- const picker=add(panel,'select');picker.setAttribute('aria-label','Player for CoachAI');
+ const picker=document.createElement('select');picker.setAttribute('aria-label','Player for CoachAI');
  let selected=null;
  for(const side of Object.keys(report.players)){
   if(side==='far'&&data.calibration.mode==='solo_uncalibrated')continue;
@@ -31,6 +32,7 @@ function renderShots(data) {
   shots.forEach((shot,index)=>{
    const btn=add(jumps,'button',name(side)+' · '+shot.t.toFixed(2)+' s · '+shot.stroke.replace('_',' '));
    btn.onclick=()=>{
+    jumps.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
     selected=index;picker.value=side;details.replaceChildren();
     const seek=t=>{
      video.ontimeupdate=null;video.pause();
@@ -41,9 +43,10 @@ function renderShots(data) {
     seek(shot.t);
     add(details,'h3',shot.arm+' arm · '+shot.hand+' side · probable spin '+shot.spin.join(' + '));
     add(details,'p',Math.round(shot.wrist_coverage*100)+'% wrist coverage · '+shot.duration_s+' s movement · '+shot.peak_speed.toFixed(2)+' torso lengths/s peak projected speed');
-    for(const [k,m] of Object.entries(shot.metrics))add(details,'p',k.replaceAll('_',' ')+' · '+m.min+' – '+m.max+' ('+m.samples+' samples)');
-    add(details,'p','Available samples in 15 time slots · '+Object.entries(shot.masks).map(([k,n])=>k+' '+n).join(' · '));
-    add(details,'p','Model scores · '+(Object.keys(shot.scores).length?JSON.stringify(shot.scores):'unavailable'));
+    const measurements=add(details,'details');add(measurements,'summary','Movement measurements');
+    for(const [k,m] of Object.entries(shot.metrics))add(measurements,'p',k.replaceAll('_',' ')+' · '+m.min+' – '+m.max+' ('+m.samples+' samples)');
+    add(measurements,'p','Available samples in 15 time slots · '+Object.entries(shot.masks).map(([k,n])=>k+' '+n).join(' · '));
+    add(measurements,'p','Model scores · '+(Object.keys(shot.scores).length?JSON.stringify(shot.scores):'unavailable'));
     const phases=add(details,'div');phases.className='grid';
     for(const [key,t] of Object.entries(shot.phases)){
      const b=add(phases,'button',key.replaceAll('_',' ')+' · '+(t==null?'unavailable':t.toFixed(2)+' s'));
@@ -69,9 +72,10 @@ function renderShots(data) {
  const track=add(panel,'details');add(track,'summary','Racket trajectory · '+report.rackets.filter(r=>r.center).length+' candidates');
  for(const r of report.rackets.filter(r=>r.center))add(track,'p',name(r.player)+' '+r.arm+' · frame '+r.frame+' · '+r.center.map(Math.round).join(', ')+' px · '+r.axis_deg.toFixed(1)+'° image axis · score '+r.confidence.toFixed(2));
  add(panel,'h3','Ask CoachAI');
+ panel.append(picker);
  add(panel,'p','Select a movement above or ask about all movements for the selected player.');
- const scope=add(panel,'button','Use all movements');scope.onclick=picker.onchange=()=>{selected=null;details.replaceChildren();};
- const q=add(panel,'input');q.placeholder='How consistent is my recovery?';q.maxLength=500;
+ const scope=add(panel,'button','Use all movements');scope.onclick=picker.onchange=()=>{selected=null;details.replaceChildren();jumps.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));};
+ const q=add(panel,'input');q.setAttribute('aria-label','Question for CoachAI');q.placeholder='How consistent is my recovery?';q.maxLength=500;
  const compare=add(panel,'details');add(compare,'summary','Compare with another session');
  add(compare,'p','Current job ID · '+data.job_id);
  const prior=add(compare,'input');prior.placeholder='Previous job ID';

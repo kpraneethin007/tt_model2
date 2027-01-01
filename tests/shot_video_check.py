@@ -30,13 +30,16 @@ def check(video,out):
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(url)
             page.locator('#video').set_input_files(str(video))
-            page.locator('[name=pose_only]').check()
+            page.locator('[name=pose_only][value=true]').check()
             page.locator('[name=camera_view]').select_option('side')
             start=time.monotonic()
             page.locator('#run').click()
             page.wait_for_function("!document.querySelector('#results').hidden || document.querySelector('#status').textContent.includes('failed')",timeout=240000)
             print('status',page.locator('#status').inner_text(),flush=True)
             page.wait_for_selector('#shotPanel button',timeout=10000)
+            assert page.locator("#results .ball:visible").count() == 0
+            assert "Movements" in page.locator("#metrics").inner_text()
+            assert page.locator("#metrics .metric").count() == 3
             elapsed=time.monotonic()-start
             job=page.locator('#job').inner_text().split()[-1]
             result=page.request.get(url+'/api/jobs/'+job).json()['result']
