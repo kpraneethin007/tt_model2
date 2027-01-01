@@ -1,0 +1,9 @@
+.git
+.env
+data/
+blur-private/
+**/__pycache__
+*.mp4
+*.mov
+*.webm
+*.mkv
