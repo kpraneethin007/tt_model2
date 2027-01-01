@@ -8,6 +8,7 @@ import cv2
 import torch
 from ttanalytics.learned import LearnedBallDetector
 from .blur_infer import metrics
+from .blur_track import skip_frames
 
 
 def compare(job, predictions, baseline, report):
@@ -20,12 +21,12 @@ def compare(job, predictions, baseline, report):
         raise ValueError('No common court data')
     detector=LearnedBallDetector(str(baseline))
     cap=cv2.VideoCapture(job['video'])
-    cap.set(1,start)
     x,y,w,h=job['roi']
     rows=[]
     fps=cap.get(5)
     before=time.perf_counter()
     try:
+        skip_frames(cap,start)
         for i in range(start,predicted[-1]['frame']+1):
             ok,frame=cap.read()
             if not ok:

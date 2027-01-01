@@ -170,13 +170,22 @@ def fill(track,diameter,fps):
     return output
 
 
+def skip_frames(cap, count):
+    """Advance a newly opened stream by decode order, even on variable-rate phones."""
+    if count < 0:
+        raise ValueError('Negative frame offset')
+    for _ in range(count):
+        if not cap.grab():
+            raise ValueError('Frame offset exceeds decoded video')
+
+
 def scan(path, roi, anchors, diameter, court, count, start=0):
     cap=cv2.VideoCapture(str(path))
-    cap.set(cv2.CAP_PROP_POS_FRAMES,start)
     fps=cap.get(cv2.CAP_PROP_FPS)
     window=deque(maxlen=3)
     sequence=[]
     try:
+        skip_frames(cap,start)
         for _ in range(count):
             ok,frame=cap.read()
             if not ok:

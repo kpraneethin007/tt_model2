@@ -71,3 +71,13 @@ On another recording from this event, the network initially scored the following
 | Synthetic-only after fixes | 22 |
 
 These center-only observations are from one short rally used to debug tracking. The General model had prior exposure to this clip. Neither hybrid result establishes an independent performance estimate or an advantage from real-data training. The revised pilot processed 63 output frames at 2.78 frames/s on a shared CPU, with 46 measurements and one interpolated point. The other frames have no output point. No absent-frame or fast-blur benchmark was possible from the center-only observations. Keep production selection disabled pending independent validation and testing.
+
+## Expanded single-event pilot
+
+The approved working pool after exclusions and source holds contains 12,229 decoded frames. Sampling one court per frame cannot supply 20,000 independent frame labels. A cumulative review of 4,628 candidate crops identified 1,419 provisional visible positions. The remaining 3,209 are unknown. Of the provisional positions, 791 have estimated exposure segments at least ten native pixels long. This proxy depends on shutter speed and viewing geometry. Crop review does not establish true ball speed, frame-level absence or the frequency of missed proposals.
+
+A new CPU run used the same seed, initialization policy and 300 updates with 493 eligible provisional triplets from six clips. Two non-training clips remained reserved for development diagnostics. No session-independent estimate is available.
+
+On a phone recording, seeking directly to a frame via OpenCV produced the image one frame later than a full sequential decode. Starting at three different offsets reproduced the mismatch. Scanning, refinement, rendering and baseline comparison now advance from the beginning by decode count. This increases processing time for late segments. Recheck earlier offset-based results against sequential frame identity before reuse.
+
+In the new short rally diagnostic both mixed checkpoints produced direct matches within three native pixels on 17 of 19 approximate visual centers. The segment and centers were selected after proposal inspection. One miss lacked a nearby candidate and the other selected the wrong candidate. This comparison provides no evidence that expanding the training subset improved generalization. Keep the pilot disabled in production.

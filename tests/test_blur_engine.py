@@ -134,8 +134,10 @@ def test_heatmap_ends_on_candidate_frame(monkeypatch):
     from scripts import blur_infer
     seen=[]
     class Capture:
-        def set(self,prop,idx):
-            self.idx=idx
+        idx=0
+        def grab(self):
+            self.idx+=1
+            return True
         def get(self,prop):
             return 30
         def read(self):
@@ -156,3 +158,17 @@ def test_heatmap_ends_on_candidate_frame(monkeypatch):
         rows=[dict(frame=i,court='A',candidates=[dict(score=.6)]) for i in (start,start+1)]
         blur_infer.hybrid('clip',rows,'weights',12)
     assert seen==[[0,1,2],[11,12,13],[12,13,14]]
+
+
+def test_skip_frames_rejects_invalid_offsets():
+    from scripts.blur_track import skip_frames
+
+    class Capture:
+        def grab(self):
+            return False
+
+    skip_frames(Capture(), 0)
+    with pytest.raises(ValueError, match='Negative'):
+        skip_frames(Capture(), -1)
+    with pytest.raises(ValueError, match='exceeds'):
+        skip_frames(Capture(), 1)

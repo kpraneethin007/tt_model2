@@ -4,7 +4,7 @@ import time
 import cv2
 import numpy as np
 import torch
-from .blur_track import geometry, link, fill
+from .blur_track import geometry, link, fill, skip_frames
 from .blur_model import REVISION, build
 
 
@@ -39,7 +39,7 @@ def hybrid(video,rows,weights,diameter):
         # Proposals use symmetric neighbours, but real supervision is on
         # the final frame of a causal triplet.
         first=rows[0]['frame']
-        cap.set(1,max(0,first-2))
+        skip_frames(cap,max(0,first-2))
         for i,row in enumerate(rows):
             if row['frame']!=rows[0]['frame']+i:
                 raise ValueError('Require contiguous frame records')
@@ -71,9 +71,9 @@ def hybrid(video,rows,weights,diameter):
 
 def render(video,rows,destination):
     cap=cv2.VideoCapture(str(video))
-    cap.set(1,rows[0]['frame'])
     writer=None
     try:
+        skip_frames(cap,rows[0]['frame'])
         for row in rows:
             ok,f=cap.read()
             if not ok:
