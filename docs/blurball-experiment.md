@@ -33,3 +33,20 @@ Create a private job JSON with video and weights paths, clip number, court name,
 Motion compensation uses local affine registration of neighboring frames. A native-resolution motion mask and principal axes estimate candidate endpoints. The network scores the local temporal crops. Both trajectory sweeps reward consistent velocity and streak direction while allowing vertical reversals. Gaps require agreement of measured velocities on both sides. Green marks measurements and amber marks interpolation. Proposals and model outputs remain pending review. The candidate generator can miss stationary, dark, occluded or severely blurred balls. A camera cut can still need manual intervention.
 
 The comparator scores direct detections only, excluding the initial context, unknowns, occlusions and the missing terminal context. Thresholds are three original pixels and a ten-pixel minimum streak for the fast-blur proxy. Continuity counts consecutive reviewed visible pairs with two matches. False positives per scored frame include wrong locations. Background rejection requires explicitly reviewed absent frames. No metric is defined for an empty denominator. Speed includes scanning and refinement but excludes rendering and one-time model loading. The baseline uses the highest ranked in-court General BallNet peak. Its full tracker is not being compared here.
+
+## First CPU pilot
+
+The experiment started with the original branch head bb572d6. The CPU-only runtime reported no CUDA. The scratch run took 400 optimizer steps of four synthetic triplets each, including a restart at step 100 with the optimizer restored. No real footage was used in optimization. The final weights had SHA-256 `02dcb369284c4b14b690db1bd2bf9c2f7fc720f14d7357cba029d686e924d814`. On 256 separately seeded simulated patches, the middle-frame component centroid was within three pixels for 181 of 200 positive patches at step 100 and 200 of 200 at step 400. False activations fell from 46 of 56 empty patches to 2 of 56. Shared simulator assumptions limit these results.
+
+The camera experiment used 1920 × 1080 footage at approximately 30 FPS. There were 15 provisional visible labels before processing. Two fell in the initial context. Nine unknowns were excluded. The same 13 visible examples informed the change to scoring. All had streaks at least ten pixels long.
+
+| Method | Within three pixels | Wrong location | Missing |
+| --- | ---: | ---: | ---: |
+| General BallNet top in-court peak | 5 | 8 | 0 |
+| Initial hybrid with neural veto | 1 | 9 | 3 |
+| Revised motion association alone | 12 | 1 | 0 |
+| Revised hybrid with soft neural score | 12 | 0 | 1 |
+
+The revised run reported 106 direct measurements over 252 output frames and no interpolations. It processed 3.78 frames/s under concurrent CPU load. On the 13 eligible development frames, median error of reported points was 0.90 pixels. The comparison is biased by a small contiguous sequence, manual court selection and prior exposure of the baseline to this recording. The networks process different inputs. The identical hit counts for motion alone and the revised hybrid do not establish a neural improvement. No background rejection rate, independent precision, general recall or release claim can be made from these samples. The first-pass video also shows false locks on clothing and numbers. Avoid using tracker-derived labels for independent testing.
+
+The private review now has 590 frame records across two same-court clips. Of these, 394 have provisional visible endpoints and 196 remain unknown. The new visual checks were on candidate-centered crops. They can miss the true ball elsewhere in the frame and require full-frame temporal verification before acceptance. The real training and release gates remain closed.
