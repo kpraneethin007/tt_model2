@@ -18,7 +18,7 @@ Use Python 3.11 or 3.12 and FFmpeg with ffprobe and libx264 on your PATH. Unzip 
     .venv/bin/python -m pip install -r lab-requirements.txt
     .venv/bin/python -m scripts.blur_lab private
 
-Open http://127.0.0.1:3001 on the same computer. Press Ctrl+C in the terminal to stop. For a repository checkout, substitute the path of the private folder for the last argument. The folder must contain pilot5/weights.pt and lab/sample.mp4. Supply baseline.pt to enable the optional General BallNet comparison. These private files stay outside Git.
+Open http://127.0.0.1:3001 on the same computer. Press Ctrl+C in the terminal to stop. For a repository checkout, substitute the path of the private folder for the last argument. The folder must contain pilot5/weights.pt and lab/sample.mp4. Supply baseline.pt to enable the optional General BallNet comparison. The model files are available in models/ball-research. Copy them into your private working folder and supply your own sample video. Footage stays outside Git.
 
 ## Try a rally
 
