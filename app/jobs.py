@@ -1,10 +1,12 @@
 """Single warm subprocess; cancel/timeout kills its entire process group."""
 import json, os, queue, re, shutil, signal, subprocess, sys, threading, time, uuid
 from fastapi import HTTPException
+from app.config import MAX_UPLOAD_BYTES, UPLOAD_ERROR, MAX_ANALYSIS_SECONDS
 
 def atomic(path, data):
     tmp=path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data))
+    with tmp.open("w") as stream:
+        json.dump(data,stream,separators=(",",":"))
     tmp.replace(path)
 
 class JobManager:
@@ -35,7 +37,7 @@ class JobManager:
                 size=0
                 while chunk:=video.file.read(1024*1024):
                     size+=len(chunk)
-                    if size>100*1024*1024: raise HTTPException(413,"Maximum upload 100 MB")
+                    if size>MAX_UPLOAD_BYTES: raise HTTPException(413,UPLOAD_ERROR)
                     f.write(chunk)
             if not size: raise HTTPException(400,"Empty video")
             atomic(folder/"request.json",{"filename":video.filename,"options":options})
@@ -83,8 +85,8 @@ class JobManager:
                     self.proc=subprocess.Popen([sys.executable,"-m","app.job_worker"],cwd=self.root,stdin=subprocess.PIPE,text=True,start_new_session=True)
                 self.proc.stdin.write(str(folder)+"\n")
                 self.proc.stdin.flush()
-                duration=json.loads((folder/"request.json").read_text())["options"].get("duration_s") or 3600
-                timeout=max(600,min(14400,float(duration)*30))
+                duration=json.loads((folder/"request.json").read_text())["options"].get("duration_s") or MAX_ANALYSIS_SECONDS
+                timeout=max(600,min(MAX_ANALYSIS_SECONDS,float(duration))*30)
                 deadline=time.monotonic()+timeout
                 while True:
                     with self.lock: cancelled=jid in self.cancelled

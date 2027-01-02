@@ -3,7 +3,7 @@ import os
 import json, shutil, uuid, subprocess, logging, threading
 from pathlib import Path
 from fastapi import File, Form, HTTPException, UploadFile
-from app.config import ROOT, DATA, MAX_ANALYSIS_SECONDS, DEFAULT_ANALYSIS_SECONDS
+from app.config import ROOT, DATA, MAX_ANALYSIS_SECONDS
 from ttanalytics.analyze import AnalysisOptions, analyze, write_outputs
 from ttanalytics.video import probe
 from app.table_detection import detect_video
@@ -38,11 +38,17 @@ def analyze_video(
     job_dir.mkdir(parents=True, exist_ok=True)
     source = job_dir / f"input{suffix}"
     try:
-        with source.open("wb") as f:
-            shutil.copyfileobj(video.file, f)
+        # The worker already has a private, disk-backed copy in this job.
+        if getattr(video.file, "name", None) == str(job_dir / "upload.bin"):
+            os.link(job_dir / "upload.bin", source)
+        else:
+            with source.open("wb") as f:
+                shutil.copyfileobj(video.file, f)
         if source.stat().st_size == 0:
             raise HTTPException(400,"Uploaded video is empty.")
         info = probe(source)
+        if start_s >= info.duration_s:
+            raise HTTPException(422, "Start time must be before the end of the video.")
         logging.info("job=%s stage=calibration", job_id)
         model_path = ROOT / "models" / "ball_indore.pt"
         if use_learned_model and not pose_only and not model_path.exists():
@@ -58,12 +64,12 @@ def analyze_video(
                 raise HTTPException(422, 'Automatic table detection failed. Choose a frame with the full blue, green or grey table visible, or tap the four corners in manual calibration.')
         opts = AnalysisOptions(
             corners=corners, ball_color=ball_color, stabilize=stabilize,
-            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, max(0.1, duration_s if duration_s is not None else info.duration_s-start_s)), pose=enable_pose or pose_only, fast_rally=fast_rally, pose_only=pose_only,
+            start_s=max(0.0,start_s), max_s=min(MAX_ANALYSIS_SECONDS, duration_s or MAX_ANALYSIS_SECONDS, info.duration_s-start_s), pose=enable_pose or pose_only, fast_rally=fast_rally, pose_only=pose_only,
             ball_model=str(model_path) if use_learned_model and not pose_only else None,
         )
         opts.progress = progress
         opts.preview_video = True
-        opts.pose_fps = 10.0 if opts.max_s <= 60 else 3.0
+        opts.pose_fps = 10.0  # Wrist velocity needs consecutive samples within 180 ms.
         if not ANALYSIS_LOCK.acquire(blocking=False):
             raise HTTPException(429, "Another analysis is running. Please retry after it completes.")
         try:
@@ -78,7 +84,7 @@ def analyze_video(
             if preview.exists():
                 converted = out_dir / "browser.mp4"
                 try:
-                    subprocess.run(["ffmpeg","-y","-i",str(preview),"-c:v","libx264","-threads","1","-preset","ultrafast","-pix_fmt","yuv420p","-movflags","+faststart",str(converted)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=180)
+                    subprocess.run(["ffmpeg","-y","-i",str(preview),"-c:v","libx264","-threads","1","-preset","ultrafast","-pix_fmt","yuv420p","-movflags","+faststart",str(converted)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=max(180, opts.max_s*2))
                     converted.replace(preview)
                 except (OSError, subprocess.SubprocessError):
                     logging.warning("Browser preview conversion failed")
@@ -140,7 +146,8 @@ def analyze_video(
             except Exception:
                 logging.exception("Optional 3D export failed")
                 payload["diagnostics"]["warnings"].append("3D estimates unavailable. Use the 2D replay.")
-        (job_dir/"result.json").write_text(json.dumps(payload,indent=2))
+        with (job_dir/"result.json").open("w") as report:
+            json.dump(payload,report,separators=(",",":"))
         logging.info("job=%s stage=completed frames=%s ball=%s poses=%s", job_id, result.frames_processed, len(result.ball), len(result.poses))
         return payload
     except HTTPException:

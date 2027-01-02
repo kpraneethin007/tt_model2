@@ -2,6 +2,18 @@
 
 RallySense includes a FastAPI web app and the reusable TT Analytics engine from the companion repository https://github.com/kpraneethin007/tt-analytics.
 
+## Reviewing a full match
+
+Upload up to 4 GiB and leave Duration blank to process up to **60 minutes**
+from the selected start time. To review another hour, change Start time in
+Analysis settings. Both fields use seconds. An explicit duration must be
+greater than zero and at most 3,600 seconds.
+
+Match tracking, point clips and shot analysis support full sessions.
+Avatar reconstruction remains a short-clip feature. Allow disk space for
+temporary uploads, the input, annotated video and converted preview. Hosting
+providers may enforce lower request, storage, memory or time limits.
+
 ## What is integrated
 - Camera stabilisation: ORB feature tracking + RANSAC homographies to align frames to a reference view.
 - Ball detection: classical motion/colour/shape candidate detector; optional trained 3-frame heatmap U-Net.

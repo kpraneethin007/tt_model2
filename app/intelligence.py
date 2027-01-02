@@ -1,4 +1,5 @@
 """Bounded worker integration for optional research models and observed motion."""
+from bisect import bisect_left
 import hashlib
 import json
 import os
@@ -48,37 +49,53 @@ def blur_observations(rows,fps):
 
 def analyze_motion(source,result,opts,trajectory,view='unknown'):
     start=time.perf_counter()
-    if opts.max_s>60:
-        return dict(status='Choose a clip of 60 seconds or less for shot analysis.',shots=[],
-                    players={},contacts=[],rackets=[],start=opts.start_s)
     from .racket import track_rackets
     racket,model,heads,_=load_models()
     # Stabilized pose coordinates cannot directly index a native image crop.
     tracked=track_rackets(racket,source,result.poses) if racket and not opts.stabilize else {}
-    audio=extract(source,opts.start_s,opts.max_s)
-    ball={r['frame']:r for r in trajectory if not r.get('interpolated')}
-    frames={}
-    peaks=[]
-    for side in ['near','far']:
-        frames[side]=frame_features(result.poses,tracked,ball,audio,side)
-        peaks+=segment(frames[side],side)
-    events=attribute(audio,peaks,trajectory,[b.t for r in result.rallies for b in r.bounces])
-    shots=[]
-    for p in sorted(peaks,key=lambda q:q['t']):
-        shot=describe(frames[p['player']],p,events,model,heads)
-        shot['view']=view
-        # A report precedes player selection. Evaluate reviewed rules only in
-        # the practice endpoint after the player and conditions are confirmed.
-        shot['correction']=None
-        shots.append(shot)
-        shot['motion']=[dict(t=f['t'],joints=f['joints']) for f in frames[p['player']]
-                        if p['start']<=f['t']<=p['end']]
+    from .match_segments import windows
+    # Use overlapping context for peaks at boundaries. Only the half-open
+    # core interval owns a peak or contact, so adjacent windows cannot repeat it.
+    poses=sorted(result.poses,key=lambda p:p.t)
+    pose_times=[p.t for p in poses]
+    ball_times=[r['t'] for r in trajectory]
+    bounces=[b.t for r in result.rallies for b in r.bounces]
+    shots,events=[],[]
+    audio_states=set()
+    end=opts.start_s+opts.max_s
+    for start_s,length in windows(opts.start_s,opts.max_s,30 if opts.max_s>60 else 60):
+        stop=start_s+length
+        left=max(opts.start_s,start_s-2)
+        right=min(end,stop+2)
+        subset=poses[bisect_left(pose_times,left):bisect_left(pose_times,right)]
+        observations=trajectory[bisect_left(ball_times,left):bisect_left(ball_times,right)]
+        ball={r['frame']:r for r in observations if not r.get('interpolated')}
+        audio=extract(source,left,right-left)
+        audio_states.add(audio is not None)
+        frames={}
+        peaks=[]
+        for side in ('near','far'):
+            frames[side]=frame_features(subset,tracked,ball,audio,side)
+            peaks+=segment(frames[side],side)
+        contacts=attribute(audio,peaks,observations,[t for t in bounces if left<=t<right])
+        events.extend(e for e in contacts if start_s<=e['t']<stop)
+        for p in sorted(peaks,key=lambda q:q['t']):
+            if not start_s<=p['t']<stop:
+                continue
+            player_frames=frames[p['player']]
+            shot=describe(player_frames,p,contacts,model,heads)
+            shot['view']=view
+            # Reviewed corrections require player and conditions in the practice endpoint.
+            shot['correction']=None
+            shot['motion']=[dict(t=f['t'],joints=f['joints']) for f in player_frames
+                            if p['start']<=f['t']<=p['end']]
+            shots.append(shot)
     with open(source,'rb') as stream:
         recording=hashlib.file_digest(stream,'sha256').hexdigest()
-    players={s:summary([a for a in shots if a['player']==s]) for s in frames}
+    players={s:summary([a for a in shots if a['player']==s]) for s in ('near','far')}
     return dict(status='Experimental movement candidates. Timing and phases are hypotheses.',
                 start=opts.start_s,view=view,recording=recording,shots=shots,contacts=events,players=players,
-                audio='available' if audio is not None else 'unavailable',
+                audio='partial' if len(audio_states)>1 else 'available' if True in audio_states else 'unavailable',
                 racket_status='disabled for stabilized coordinates' if racket and opts.stabilize else
                     'experimental' if racket else 'no validated checkpoint',
                 rackets=[dict(player=s,frame=i,arm=a,**r) for (s,i,a),r in tracked.items()],

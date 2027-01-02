@@ -43,9 +43,9 @@
   const formats = info.textContent;
   input.addEventListener('change', () => {
     const file = input.files[0];
-    const large = file && file.size > 100 * 1024 * 1024;
-    input.setCustomValidity(large ? 'Choose a file up to 100 MB.' : '');
-    info.textContent = file ? (file.size / 1048576).toFixed(1) + ' MB' + (large ? ' · Exceeds 100 MB limit' : '') : formats;
+    const large = file && file.size > maxUploadBytes;
+    input.setCustomValidity(large ? 'Choose a file up to 4 GiB.' : '');
+    info.textContent = file ? (file.size / 1048576).toFixed(1) + ' MB' + (large ? ' · Exceeds 4 GiB limit' : '') : formats;
     $('#browse').textContent = file ? 'Change video' : 'Choose video';
     $('#fileName').textContent = file?.name || 'Drop your video here';
     drop.classList.toggle('error', !!large);
@@ -61,7 +61,7 @@
     const v = e.target;
     if (input.files.length && input.validity.valid && isFinite(v.duration)) {
       info.textContent = (input.files[0].size / 1048576).toFixed(1) + ' MB · ' +
-        v.videoWidth + ' × ' + v.videoHeight + ' · ' + Math.ceil(v.duration) + ' s';
+        v.videoWidth + ' × ' + v.videoHeight + ' · ' + Math.floor(v.duration/60) + ' min ' + Math.floor(v.duration%60) + ' s' + (v.duration>3600?' · First 60 min from selected start':'');
     }
   });
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };

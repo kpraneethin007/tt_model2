@@ -15,10 +15,21 @@ def analyze_segments(source,opts,info):
     duration=min(opts.max_s or info.duration_s,max(0,info.duration_s-opts.start_s))
     if duration<=0: raise ValueError("Start beyond video end")
     merged=None
-    for start,length in windows(opts.start_s,duration):
+    # Shared frame boundaries avoid gaps or duplicate frames at fractional FPS.
+    fps=info.fps or 30
+    first=round(opts.start_s*fps)
+    total=max(1,round(duration*fps))
+    chunk=max(1,round(30*fps))
+    last_progress=-1
+    for offset in range(0,total,chunk):
+        start=(first+offset)/fps
+        length=min(chunk,total-offset)/fps
         def progress(stage,pct):
-            if opts.progress:
-                opts.progress(stage+" (segment)",min(80,int(10+70*((start-opts.start_s)+length*max(0,pct-10)/70)/duration)))
+            nonlocal last_progress
+            percent=min(80,int(10+(70*offset+min(chunk,total-offset)*max(0,pct-10))/total))
+            if opts.progress and percent>last_progress:
+                last_progress=percent
+                opts.progress(f"{stage} · {offset//chunk+1}/{(total+chunk-1)//chunk}",percent)
         part=analyze(source,replace(opts,start_s=start,max_s=length,corners_at_s=opts.start_s,progress=progress))
         if merged is None: merged=part
         else:

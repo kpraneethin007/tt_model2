@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s);const form=$("#form"),status=$("#status"),results=$("#results"),run=$("#run");
 fetch("/api/health").then(r=>r.json()).then(d=>{$("#health").classList.toggle("ready",d.status==="ok");$("#health").textContent=d.status==="ok"?"Engine ready":"Engine unavailable"}).catch(()=>$("#health").textContent="Engine unavailable");
+const maxUploadBytes=4*1024**3;
 let activeJob=null;
 async function readJSON(r){const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw new Error("Incomplete server response ("+r.status+")")}if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:"HTTP "+r.status);return d;}
 function busy(on){$("#jobProgress").hidden=!on;if(!on)$("#jobProgress").value=0;run.disabled=on;$("#cancelJob").hidden=!on||!activeJob;run.textContent=on?"Analysing…":"Analyse video →";}
@@ -9,11 +10,12 @@ $("#cancelJob").addEventListener("click",async()=>{if(activeJob)try{await readJS
 const savedJob=localStorage.getItem("rallysenseJob");if(savedJob)window.addEventListener("DOMContentLoaded",()=>watch(savedJob));
 
 /* Report actual bytes sent rather than a simulated upload percentage. */
+function uploadTimeout(file){return Math.max(300000,Math.ceil(file.size/262144)*1000);}
 function uploadVideo(data){
  return new Promise((resolve,reject)=>{
   const file=data.get("video");
-  if(!file||file.size>100*1024*1024){reject(new Error("Select a video under 100 MB"));return;}
-  const xhr=new XMLHttpRequest();xhr.open("POST","/api/analyze");xhr.timeout=300000;
+  if(!file||file.size>maxUploadBytes){reject(new Error("Select a video up to 4 GiB"));return;}
+  const xhr=new XMLHttpRequest();xhr.open("POST","/api/analyze");xhr.timeout=uploadTimeout(file);
   xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);status.textContent="Uploading "+p+"%";$("#jobProgress").value=p;}};
   xhr.onload=()=>{try{const d=JSON.parse(xhr.responseText);if(xhr.status>=400)throw new Error(d.detail||"HTTP "+xhr.status);resolve(d);}catch(e){reject(e);}};
   xhr.onerror=()=>reject(new Error("Network connection lost"));xhr.ontimeout=()=>reject(new Error("Upload timed out"));xhr.send(data);

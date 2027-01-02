@@ -29,9 +29,9 @@ def transients(samples, start=0., rate=16000):
 
 def extract(path,start,duration):
     try:
-        raw=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-i',str(path),
+        raw=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-ss',str(start),'-i',str(path),
             '-map','0:a:0','-ac','1','-ar','16000',
-            '-af',f'aresample=async=1:first_pts=0,atrim=start={start}:duration={duration},asetpts=PTS-STARTPTS','-f','f32le','-'],timeout=60,stderr=subprocess.DEVNULL)
+            '-af',f'aresample=async=1:first_pts=0,atrim=duration={duration},asetpts=PTS-STARTPTS','-f','f32le','-'],timeout=60,stderr=subprocess.DEVNULL)
     except (OSError,subprocess.SubprocessError):
         return None
     if not raw:

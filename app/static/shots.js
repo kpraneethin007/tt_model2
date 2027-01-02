@@ -22,6 +22,7 @@ function renderShots(data) {
  add(info,'p','Audio '+report.audio+' · Racket '+report.racket_status+' · Validated classifier heads '+(report.heads.join(', ')||'unavailable'));
  add(info,'p','Times use the original video. Wrist coverage is the share of usable motion samples with a visible wrist. Phase names indicate estimates.');
  const jumps=add(panel,'div');jumps.className='grid';
+ jumps.style.maxHeight='320px';jumps.style.overflowY='auto';
  const details=add(panel,'div');
  const picker=document.createElement('select');picker.setAttribute('aria-label','Player for CoachAI');
  let selected=null;
