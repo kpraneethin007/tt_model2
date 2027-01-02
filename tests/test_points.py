@@ -104,3 +104,24 @@ def test_unknown_excluded_from_summary_scores():
     assert summary["unknown_points"] == 1
     assert summary["estimated_points"] == {"near":{"won":1,"lost":0},"far":{"won":0,"lost":1}}
     assert summary["short"] == 2 and summary["long"] == 0
+
+
+@pytest.mark.parametrize('end', ['near', 'far'])
+def test_failed_return_counts_without_extra_legal_bounce(monkeypatch, end):
+    track, hits, raw = sequence(end, 'own')
+    monkeypatch.setattr(events, 'detect_hits', lambda *args: hits)
+    monkeypatch.setattr(events, 'detect_bounces', lambda *args: raw)
+    rally, = events.build_rallies(track, CAL, 30)
+    assert rally.point.to_dict()['loser'] == end
+    assert rally.end_frame >= raw[-1].frame
+    assert len(rally.bounces) == 1
+    assert not events.build_rallies(track, CAL, 30, min_bounces=3)
+
+
+def test_late_bounce_and_prior_double_bounce_are_ambiguous():
+    from dataclasses import replace
+    track, hits, raw = sequence(ending='own')
+    late = replace(raw[1], frame=16, t=16/30)
+    assert classify_point(track, hits, [raw[0], late], CAL, 30).winner is None
+    extra = replace(raw[0], frame=3, t=.1)
+    assert classify_point(track, hits, [extra, *raw], CAL, 30).winner is None

@@ -1,9 +1,30 @@
 // Predictions describe table ends. Keep personal labels from older sessions unassigned.
 const pointReasons = {
+  insufficient_exchange:'Too few hits to identify a point',
+  missing_incoming_bounce:'Incoming bounce not clear',
+  incomplete_track:'Tracking stopped before the finish',
+  ambiguous_hits:'Unclear who hit last',
+  conflicting_bounces:'Conflicting bounce evidence',
+  ambiguous_timing:'Unclear bounce timing',
+  ambiguous_landing:'Unclear landing',
+  missing_observations:'Missing ball observations',
+  unresolved_return:'A return is still possible',
+  unclear_ending:'No clear finish',
   double_bounce:'Two bounces on the receiving side',
   own_side_bounce:'Return landed on the hitter’s side',
   projected_exit:'Ball appeared to travel beyond the receiving end',
 };
+function tableEnds(corners) {
+  const ends={near:'Near',far:'Far'};
+  if (typeof corners!=='string') return ends;
+  const points=corners.split(';').map(pair=>pair.split(',').map(Number));
+  if (points.length!==4 || points.some(p=>p.length!==2 || !p.every(Number.isFinite))) return ends;
+  const [x,y]=[0,1].map(i=>points[0][i]+points[1][i]-points[2][i]-points[3][i]);
+  if (!x && !y) return ends;
+  const [near,far]=Math.abs(x)>Math.abs(y)?
+    (x<0?['Left','Right']:['Right','Left']):(y<0?['Top','Bottom']:['Bottom','Top']);
+  return {near:near+' (near)',far:far+' (far)'};
+}
 function clipCandidates(data, duration) {
   const offset = data.preview_start ?? data.intelligence?.start ?? 0;
   const clips = [];
@@ -11,11 +32,12 @@ function clipCandidates(data, duration) {
     if (![start,end].every(Number.isFinite) || end < start || end < offset || start >= offset+duration) return;
     const finish = Math.min(duration, end-offset+.6);
     const begin = Math.max(0, finish-6, start-offset-.8);
-    clips.push({id:[kind,start,end].join('/'), kind, title, begin, finish, point});
+    clips.push({id:[kind,start,end].join('/'), kind, title, begin, finish, point, ending:end-offset});
   }
   for (const r of data.rallies || []) {
+    const unit=r.shots_estimate===1?' shot':' shots';
     append(r.length_group ?? (r.shots_estimate >= 5 ? 'long' : 'short'), r.start_t, r.end_t,
-      'Rally '+r.index+' · ~'+r.shots_estimate+' shots', r.point);
+      'Rally '+r.index+' · ~'+r.shots_estimate+unit, r.point);
   }
   // Group overlapping movement windows from either player if ball tracking has gaps.
   const rallies = (data.rallies || []).slice().sort((a,b)=>a.start_t-b.start_t);
@@ -91,27 +113,34 @@ function renderClips(data) {
   const create=button(head,'+ Clip here',()=>{
     const t=Math.round(video.currentTime*100)/100;
     stop(); video.pause(); video.ontimeupdate=null;
-    if (!manual.includes(t)) manual.push(t);
+    const existing=manual.find(mark=>Math.abs(mark-t)<1);
+    const mark=existing??t;
+    if (existing===undefined) manual.push(t);
     outcome='all'; category.value='manual';
     save(); draw();
-    list.querySelector('[data-time="'+t+'"]')?.scrollIntoView({block:'nearest'});
+    list.querySelector('[data-time="'+mark+'"]')?.scrollIntoView({block:'nearest'});
   });
+  const ends=tableEnds(data.calibration?.corners);
+  const totals=add(root,'div','');
+  totals.className='clipTotals';
+  totals.setAttribute('aria-live','polite');
   const hint=add(root,'small','');
   const filters=add(root,'div','');
   filters.className='clipBar';
   const player=add(filters,'select','');
   player.setAttribute('aria-label','Player end');
-  add(player,'option','Near player').value='near';
-  add(player,'option','Far player').value='far';
+  add(player,'option',ends.near).value='near';
+  add(player,'option',ends.far).value='far';
   player.onchange=()=>{stop();draw();};
   const tabs=add(filters,'div','');
   tabs.className='clipTabs';
   const category=add(filters,'select','');
   category.setAttribute('aria-label','Clip group');
-  for (const [id,name] of Object.entries({all:'All groups',saved:'★ Favorites',long:'Long · 5+ shots',
+  for (const [id,name] of Object.entries({points:'Point review',all:'All groups',saved:'★ Favorites',long:'Long · 5+ shots',
       short:'Short · 0–4 shots',motion:'Movement only',manual:'Added by me'})) {
     add(category,'option',name).value=id;
   }
+  if (!data.rallies?.length) category.value='all';
   category.onchange=()=>{stop();draw();};
   let outcome='all', visible=[], candidates=[];
   const play=button(filters,'Play group',()=>{
@@ -151,23 +180,40 @@ function renderClips(data) {
   function draw() {
     const ready=Number.isFinite(video.duration) && video.duration>0;
     create.disabled=!ready;
-    hint.textContent='Won and Lost follow the selected table end. Check estimates before scoring. Choose Won or Lost to confirm or correct. '+
-      (persistent?'Labels stay in this browser.':'Storage unavailable. Labels last for this review only.');
+    hint.textContent='Won and Lost count confirmed points for the selected end. Ends stay fixed when players switch. '+
+      (persistent?'Saved in this browser.':'Storage unavailable. Labels last for this review only.');
     const extra=manual.filter(t=>t<=video.duration+.01).map(t=>({
-      id:'manual/'+t,kind:'manual',title:'My clip',t,begin:Math.max(0,t-5),finish:Math.min(video.duration,t+1)
+      id:'manual/'+t,kind:'manual',title:'My clip',t,ending:t,begin:Math.max(0,t-5),finish:Math.min(video.duration,t+1)
     }));
-    const group=candidates.concat(extra).filter(c=>category.value==='all' ||
-      (category.value==='saved'?labels[c.id]?.saved:c.kind===category.value)).sort((a,b)=>a.finish-b.finish);
+    const all=candidates.concat(extra);
+    function confirmed(c) {
+      const w=labels[c.id]?.winner;
+      return w==='near'||w==='far';
+    }
     function result(c) {
       const label=labels[c.id];
-      if (label?.result) return 'unknown'; // Older tags have no player identity.
-      const winner=label?.winner ?? c.point?.winner;
-      if (winner!=='near' && winner!=='far') return 'unknown';
-      return winner===player.value?'won':'lost';
+      if (confirmed(c)) return label.winner===player.value?'won':'lost';
+      if (label?.winner==='skip') return 'skip';
+      if (c.kind==='motion' && !label?.result) return 'motion';
+      if (!label?.winner && !label?.result && c.point?.status==='estimated' &&
+          ['near','far'].includes(c.point.winner)) return 'estimated';
+      return 'unknown';
     }
+    const reviewed=all.filter(confirmed);
+    const near=reviewed.filter(c=>labels[c.id].winner==='near').length;
+    totals.replaceChildren();
+    add(totals,'strong',reviewed.length?'Confirmed points · '+reviewed.length:'No confirmed points');
+    if (reviewed.length) {
+      add(totals,'span',ends.near+' · '+near+' won / '+(reviewed.length-near)+' lost');
+      add(totals,'span',ends.far+' · '+(reviewed.length-near)+' won / '+near+' lost');
+    }
+    const group=all.filter(c=>category.value==='all' ||
+      (category.value==='points' && result(c)!=='motion') ||
+      (category.value==='saved'?labels[c.id]?.saved:c.kind===category.value)).sort((a,b)=>a.finish-b.finish);
     const match=(c,filter)=>filter==='all'||result(c)===filter;
     tabs.replaceChildren();
-    for (const [id,title] of Object.entries({all:'All',won:'Won',lost:'Lost',unknown:'Unreviewed'})) {
+    for (const [id,title] of Object.entries({all:'All',won:'Won',lost:'Lost',unknown:'Unreviewed',estimated:'Estimates',skip:'No point'})) {
+      if ((id==='estimated'||id==='skip') && outcome!==id && !group.some(c=>match(c,id))) continue;
       const tab=button(tabs,title+' '+group.filter(c=>match(c,id)).length,()=>{
         stop();outcome=id;draw();
       });
@@ -190,30 +236,53 @@ function renderClips(data) {
       add(replay,'small',time(offset+c.begin)+' – '+time(offset+c.finish)+' · '+(c.finish-c.begin).toFixed(1)+' s');
       const actions=add(row,'div','');
       const value=result(c);
-      const reviewed=label.winner==='near'||label.winner==='far';
-      const verdict=value==='won'?'Won':'Lost';
-      if (value!=='unknown') {
-        add(replay,'small',reviewed?'Reviewed · '+verdict:
-          'Estimated · '+verdict+' · '+(pointReasons[c.point.reason] || 'Check the ending'));
+      if (confirmed(c)) {
+        add(replay,'small','Reviewed · '+(value==='won'?'Won':'Lost')+' · '+ends[label.winner]+' won');
+      } else if (value==='skip') {
+        add(replay,'small','No point · excluded');
+      } else if (value==='estimated') {
+        add(replay,'small','Estimated · '+(c.point.winner===player.value?'Won':'Lost')+' · '+
+          (pointReasons[c.point.reason] || 'Check the ending'));
+      } else if (value==='motion') {
+        add(replay,'small','Movement only · pause at a finish and use + Clip here');
       } else if (label.result && label.result!=='unknown') {
         add(replay,'small','Earlier personal tag · '+label.result+' · Select the player to assign it');
-      } else if (c.point) {
-        add(replay,'small','Unreviewed · Check the ending');
+      } else {
+        add(replay,'small','Unreviewed · '+(!c.point?.winner && pointReasons[c.point?.reason] || 'Check the ending'));
       }
       function update(value) {
         stop();
         labels[c.id]={...label,...value};
         save();draw();
       }
-      for (const [id,name] of [['won','Won'],['lost','Lost']]) {
-        const opposite=player.value==='near'?'far':'near';
-        const winner=id==='won'?player.value:opposite;
-        const tag=button(actions,name,()=>update({winner:label.winner===winner?'unknown':winner,result:null}));
-        tag.setAttribute('aria-pressed',String(label.winner===winner));
-      }
-      if (c.point?.winner) {
-        const override=!!(label.winner || label.result);
-        button(actions,override?'Reset estimate':'Unsure',()=>update({winner:override?null:'unknown',result:null}));
+      if (value!=='motion') {
+        for (const [id,name] of [['won','Won'],['lost','Lost']]) {
+          const opposite=player.value==='near'?'far':'near';
+          const winner=id==='won'?player.value:opposite;
+          const tag=button(actions,name,()=>{
+            const duplicate=reviewed.find(other=>other.id!==c.id && Math.abs(other.ending-c.ending)<1);
+            if (duplicate) {
+              status.textContent='Already scored near '+time(offset+duplicate.ending)+'. Clear the earlier result first.';
+              return;
+            }
+            update({winner,result:null});
+          });
+          tag.title=ends[winner]+' won';
+          tag.setAttribute('aria-pressed',String(label.winner===winner));
+        }
+        if (value!=='skip') button(actions,'No point',()=>update({winner:'skip',result:null}));
+        if (c.point?.winner) {
+          const override=!!(label.winner || label.result);
+          button(actions,override?'Reset estimate':'Unsure',()=>update({winner:override?null:'unknown',result:null}));
+        } else if (label.winner || label.result) {
+          button(actions,'Clear',()=>update({winner:null,result:null}));
+        }
+        if (c.finish<video.duration-.1) {
+          button(actions,'+3s',()=>{
+            queue=[{...c,begin:Math.max(c.begin,c.finish-1),finish:Math.min(video.duration,c.finish+3)}];
+            next();
+          }).title='Watch beyond the tracked ending';
+        }
       }
       const star=button(actions,label.saved?'★':'☆',()=>update({saved:!label.saved}));
       star.setAttribute('aria-label','Favorite '+c.title);

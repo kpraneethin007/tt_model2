@@ -260,13 +260,17 @@ def build_rallies(
         hits = detect_hits(seg, cal, fps)
         raw = detect_bounces(seg, cal, fps)
         bounces = assign_bounces(raw, hits, tol_frames=int(round(0.2 * fps)))
-        if len(bounces) < min_bounces:
+        # A failed return lands on the hitter's side. assign_bounces deliberately
+        # omits it from legal landings, but it can still complete a point.
+        point = classify_point(seg, hits, raw, cal, fps)
+        terminal = int(point.reason == "own_side_bounce" and
+                       all(b.frame != point.frame for b in bounces))
+        if len(bounces) + terminal < min_bounces:
             continue
         # The rally runs from just before its first event to just after its last one;
         # stray detections at the ends of the segment are not part of play.
         pad = int(round(0.3 * fps))
         events = [b.frame for b in bounces] + [h.frame for h in hits]
-        point = classify_point(seg, hits, raw, cal, fps)
         if point.frame is not None:
             events.append(point.frame)
         start_f = max(seg[0].frame, min(events) - pad)

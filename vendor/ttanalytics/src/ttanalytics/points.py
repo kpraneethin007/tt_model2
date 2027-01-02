@@ -38,6 +38,11 @@ def classify_point(track, hits, bounces, cal, fps):
     incoming = [b for b in bounces if previous.frame < b.frame < hit.frame]
     if not incoming or incoming[-1].side != hit.end:
         return Point("missing_incoming_bounce")
+    # A missed hit or an earlier double bounce makes the last striker
+    # unreliable. Allow the two different landings of an opening serve.
+    if len(incoming) > 1 and not (len(hits) == 2 and len(incoming) == 2
+                                  and incoming[0].side == previous.end):
+        return Point("conflicting_bounces")
     tail = [b for b in bounces if b.frame >= hit.frame]
     if not tail or len(tail) > 2:
         return Point()
@@ -58,6 +63,10 @@ def classify_point(track, hits, bounces, cal, fps):
         return Point("incomplete_track")
     receiver = OTHER[hit.end]
     if first.side == hit.end:
+        # The detector can timestamp an incoming bounce up to 0.2 s late
+        # (see assign_bounces). Do not turn that uncertainty into a fault.
+        if (first.frame-hit.frame)/fps <= .2:
+            return Point("ambiguous_timing")
         if len(tail) == 1:
             return Point("own_side_bounce", receiver, first.frame)
         return Point("conflicting_bounces")

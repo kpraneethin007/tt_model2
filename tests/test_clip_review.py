@@ -18,7 +18,7 @@ def test_point_clips(tmp_path):
         'ffmpeg','-loglevel','error','-f','lavfi','-i','color=s=160x90:d=14:r=10',
         '-c:v','libvpx','-threads','1','-f','webm',str(tmp_path/'pattern.webm')])
     media=(tmp_path/'pattern.webm').read_bytes()
-    data = dict(job_id='one', preview_start=30, diagnostics=dict(frames=140), rallies=[
+    data = dict(calibration=dict(corners='0,0;0,100;200,100;200,0'),job_id='one', preview_start=30, diagnostics=dict(frames=140), rallies=[
         dict(index=1,start_t=30,end_t=30.3,shots_estimate=2),
         dict(index=2,start_t=32,end_t=40,shots_estimate=7),
         dict(index=3,start_t=43.3,end_t=44,shots_estimate=3)],
@@ -53,9 +53,21 @@ def test_point_clips(tmp_path):
         rows=panel.locator('.clipList .clipBar')
         def click(name):
             panel.get_by_role('button',name=name,exact=True).first.click()
+        assert rows.count()==3
+        panel.get_by_label('Clip group').select_option('all')
         assert rows.count()==4
         assert '6.0 s' in rows.nth(1).inner_text()
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
+        totals=panel.locator('.clipTotals')
+        assert 'No confirmed points' in totals.inner_text()
+        assert rows.nth(2).get_by_role('button',name='Won',exact=True).count()==0
+        click('Won')
+        click('Won')
+        assert 'Left (near) · 1 won / 0 lost' in totals.inner_text()
+        assert 'Right (far) · 0 won / 1 lost' in totals.inner_text()
+        click('No point')
+        assert 'No confirmed points' in totals.inner_text()
+        click('Clear')
         click('Won')
         rows.nth(1).get_by_text('Lost',exact=True).click()
         click('Favorite Rally 2 · ~7 shots')
@@ -79,23 +91,27 @@ def test_point_clips(tmp_path):
         page.wait_for_function('annotatedVideo.currentTime<1.3 && annotatedVideo.paused')
         click('+ Clip here')
         assert rows.count()==1
+        click('Won')
+        assert 'Already scored' in panel.inner_text()
         click('Remove my clip')
         assert rows.count()==0
         data['intelligence']['recording']='other'
         render()
-        click('Unreviewed 4')
+        click('Unreviewed 3')
         data['rallies'][1]['point']=dict(winner='far',status='estimated',reason='double_bounce')
         render()
         player=panel.get_by_label('Player end')
-        click('Lost 1')
+        assert 'No confirmed points' in totals.inner_text()
+        click('Lost 0')
+        assert rows.count()==0
+        click('Estimates 1')
         assert 'Estimated · Lost' in rows.first.inner_text()
         player.select_option('far')
-        click('Won 1')
         assert 'Estimated · Won' in rows.first.inner_text()
         click('Unsure')
-        click('Unreviewed 4')
+        click('Unreviewed 3')
         click('Reset estimate')
-        click('Won 1')
+        click('Estimates 1')
         click('Lost')
         click('Lost 1')
         assert 'Reviewed · Lost' in rows.first.inner_text()

@@ -170,3 +170,4 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 #clipReview .clipList .clipBar>button{flex-basis:245px}
 #clipReview .clipList small+small{font-size:12px;line-height:1.35;color:var(--green)}
 #clipReview select[aria-label="Player end"]{background:var(--soft);color:var(--green);font-weight:600}
+#clipReview .clipTotals{display:flex;flex-wrap:wrap;gap:6px 20px;padding:12px 14px;margin:10px 0;border-radius:12px;background:var(--soft);color:var(--green);font-size:14px;font-variant-numeric:tabular-nums}
