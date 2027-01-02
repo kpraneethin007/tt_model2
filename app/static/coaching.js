@@ -68,6 +68,10 @@ function renderCoaching(data){
   const events=document.createElement("p");events.textContent=(p.movement_candidates||[]).length+" experimental arm-motion intervals (not confirmed strokes).";root.append(events);
   for(const event of (p.movement_candidates||[]).slice(0,20)){const btn=document.createElement("button");btn.type="button";btn.textContent=event.arm+" "+event.start_t+"–"+event.end_t+" s";btn.onclick=()=>{stop();slider.value=Math.max(Number(slider.min),Math.min(Number(slider.max),event.start_t));draw();};root.append(btn);}
  }
- const title=document.createElement("h4");title.textContent="General practice suggestions (not detected faults)";root.append(title);
- for(const lesson of Object.values(data.lessons)){const p=document.createElement("p");p.textContent=lesson.title+": "+lesson.drill+" (coach review pending)";if(lesson.evidence)p.append(" "+lesson.evidence);if(lesson.source){const link=document.createElement("a");link.href=lesson.source;link.textContent=" Research source";link.target="_blank";link.rel="noopener noreferrer";p.append(link);}root.append(p);}
+ const practice=document.createElement("details");
+ practice.id="generalPractice";
+ practice.hidden=!!window.skipPracticeDrills?.();
+ root.append(practice);
+ const title=document.createElement("summary");title.textContent="General practice suggestions (not detected faults)";practice.append(title);
+ for(const lesson of Object.values(data.lessons)){const p=document.createElement("p");p.textContent=lesson.title+": "+lesson.drill+" (coach review pending)";if(lesson.evidence)p.append(" "+lesson.evidence);if(lesson.source){const link=document.createElement("a");link.href=lesson.source;link.textContent=" Research source";link.target="_blank";link.rel="noopener noreferrer";p.append(link);}practice.append(p);}
 }

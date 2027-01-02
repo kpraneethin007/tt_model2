@@ -43,7 +43,7 @@ def test_dashboard_modes_and_navigation():
             page.locator("#manualCalibration summary").click()
             assert page.locator("#corners").is_visible()
             page.locator("#manualCalibration summary").click()
-            for name in ("motion", "sim", "analysis"):
+            for name in ("progress", "motion", "sim", "analysis"):
                 page.locator(f'nav a[href="#{name}"]').click()
                 page.locator("#" + name).wait_for(state="visible")
                 assert page.evaluate("document.body.scrollWidth <= innerWidth"), name

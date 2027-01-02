@@ -1,5 +1,5 @@
 (() => {
-  const views = ['analysis', 'motion', 'sim'];
+  const views = ['analysis', 'progress', 'motion', 'sim'];
   function navigate() {
     const target = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'analysis';
     for (const view of views) {

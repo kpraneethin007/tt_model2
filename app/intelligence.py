@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import time
-from .coach_ai import compare_reference,summary
+from .coach_ai import summary
 from .contact import extract,attribute
 from .technique import describe,frame_features,segment
 
@@ -52,7 +52,7 @@ def analyze_motion(source,result,opts,trajectory,view='unknown'):
         return dict(status='Choose a clip of 60 seconds or less for shot analysis.',shots=[],
                     players={},contacts=[],rackets=[],start=opts.start_s)
     from .racket import track_rackets
-    racket,model,heads,references=load_models()
+    racket,model,heads,_=load_models()
     # Stabilized pose coordinates cannot directly index a native image crop.
     tracked=track_rackets(racket,source,result.poses) if racket and not opts.stabilize else {}
     audio=extract(source,opts.start_s,opts.max_s)
@@ -67,11 +67,17 @@ def analyze_motion(source,result,opts,trajectory,view='unknown'):
     for p in sorted(peaks,key=lambda q:q['t']):
         shot=describe(frames[p['player']],p,events,model,heads)
         shot['view']=view
-        shot['correction']=compare_reference(shot,references)
+        # A report precedes player selection. Evaluate reviewed rules only in
+        # the practice endpoint after the player and conditions are confirmed.
+        shot['correction']=None
         shots.append(shot)
+        shot['motion']=[dict(t=f['t'],joints=f['joints']) for f in frames[p['player']]
+                        if p['start']<=f['t']<=p['end']]
+    with open(source,'rb') as stream:
+        recording=hashlib.file_digest(stream,'sha256').hexdigest()
     players={s:summary([a for a in shots if a['player']==s]) for s in frames}
     return dict(status='Experimental movement candidates. Timing and phases are hypotheses.',
-                start=opts.start_s,view=view,shots=shots,contacts=events,players=players,
+                start=opts.start_s,view=view,recording=recording,shots=shots,contacts=events,players=players,
                 audio='available' if audio is not None else 'unavailable',
                 racket_status='disabled for stabilized coordinates' if racket and opts.stabilize else
                     'experimental' if racket else 'no validated checkpoint',

@@ -37,6 +37,40 @@ PRACTICE = {
 }
 
 
+# Original practice prompts, pending coach review. These never define thresholds.
+TOPICS.update({
+    'early_setup': ('Preparation timing', 'Does the starting position drift between feeds?',
+        'Have a partner call ready, then feed one slow ball. Pause the replay at each call and compare your starting position.',
+        'An irregular feed changes the time available.', 'preparation_s', None),
+    'short_return': ('Short-ball recovery', 'Is the return step completed before the next feed?',
+        'Alternate a short touch and a pause at your starting mark. Add a deeper feed only when you can reset comfortably.',
+        'A second short ball may require staying near the table.', 'recovery_s', None),
+    'elbow_space': ('Contact spacing', 'Does the elbow path change as the ball approaches the body?',
+        'Mark two receiving lanes. Play a slow drive from each and review the elbow path separately for each lane.',
+        'A body shot can require a deliberately different elbow path.', 'elbow_deg', None),
+    'finish': ('Finish and reset', 'Does a longer finish delay the next action?',
+        'Compare a single controlled drive with a two-ball sequence. Freeze after each first drive and check the finish.',
+        'A finishing shot can involve a longer swing.', 'wrist_height_torso', None),
+    'transition': ('Changing sides', 'Does the switch between sides change your preparation?',
+        'Play a forehand, pause in neutral, then a backhand to the same target. Record the transition in both directions.',
+        'A pivot changes the footwork and should be reviewed separately.', 'duration_s', None),
+    'placement': ('Placement control', 'Does movement vary when changing targets?',
+        'Mark two large targets. Play three controlled drives to one target, then three to the other. Count target hits yourself.',
+        'Placement accuracy requires observed landing positions.', 'shoulder_deg', None),
+    'trunk': ('Trunk inclination', 'Does your projected torso lean change on similar feeds?',
+        'Use a side camera and a comfortable standing start. Shadow the movement twice, then compare it with a slow feed.',
+        'A camera tilt or a change in ball height affects this projection.', 'trunk_lean_deg', None),
+    'height': ('Ball height adjustment', 'How does the wrist path change with feed height?',
+        'Ask for a sequence of easy low feeds, pause, then repeat with higher feeds. Compare paths within each sequence.',
+        'Different heights normally require different paths.', 'wrist_height_torso', None),
+    'serve_reset': ('Serve and third ball', 'Can you prepare for the return after serving?',
+        'Serve to a marked zone. Ask for a predictable return and play a controlled third ball. Review the transition after the serve.',
+        'An unexpected return changes the required preparation.', 'recovery_s', None),
+    'tempo': ('Rhythm and timing', 'Does the movement duration vary at a steady feed rate?',
+        'Count aloud with a partner during predictable feeds. Repeat without counting at the same pace and compare timing spread.',
+        'Deliberately changing pace is a tactical choice.', 'duration_s', None),
+})
+
 def knowledge():
     rows=[]
     for key,(title,question,drill,exception,metric,source) in TOPICS.items():
@@ -120,7 +154,11 @@ def answer(report,question,player,index=None,prior=None):
         lines.append(f"At {s['t']:.2f} s the {s['arm']} arm showed a projected movement peak.")
         labels={'stance_torso':'Ankle separation in projected torso lengths',
                 'elbow_deg':'Elbow angle in degrees','left_knee_deg':'Left knee angle in degrees',
-                'right_knee_deg':'Right knee angle in degrees'}
+                'right_knee_deg':'Right knee angle in degrees',
+                'shoulder_deg':'Projected upper arm angle to the torso in degrees',
+                'trunk_lean_deg':'Projected trunk inclination from vertical in degrees',
+                'wrist_height_torso':'Wrist height above the hips in projected torso lengths',
+                'racket_reach_torso':'Racket distance from the wrist in projected torso lengths'}
         for k,m in s['metrics'].items():
             lines.append(f"{labels.get(k,k)} ranged from {m['min']} to {m['max']} across {m['samples']} samples.")
         if s.get('correction'):

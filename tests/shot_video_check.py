@@ -63,6 +63,22 @@ def check(video,out):
                              'Why am I slow in recovery?', 'How can I improve my backhand?'):
                 reply=page.request.post(url+'/api/coach/'+job,data=dict(player='near',question=question))
                 assert reply.ok and 'pending' in reply.json()['status']
+            if result.get('world'):
+                page.locator('#openWorld').click()
+                page.get_by_role('button',name='Next sample').click()
+                page.get_by_role('button',name='Side',exact=True).click()
+                assert 'Extracted actual' in page.locator('#worldPoseViewer').inner_text()
+                page.locator('#worldPoseViewer').screenshot(path=str(out/'estimated.png'))
+                print('estimated samples',len(result['world']['frames']))
+            page.locator('nav a[href="#progress"]').click()
+            page.get_by_label('Nickname').fill('Local test')
+            page.get_by_role('button',name='Save profile').click()
+            page.locator('#profileBox').screenshot(path=str(out/'profile.png'))
+            page.locator('nav a[href="#analysis"]').click()
+            page.locator('#practice').screenshot(path=str(out/'practice.png'))
+            page.get_by_role('button',name='Review repetitions').click()
+            assert 'Select a movement' in page.locator('#practice').inner_text()
+            assert not errors, errors
             b.close()
     finally:
         server.terminate()

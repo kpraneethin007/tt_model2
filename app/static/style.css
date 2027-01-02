@@ -119,3 +119,10 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
  .metrics{grid-template-columns:1fr 1fr}
  .tip summary{padding-bottom:0}
 }
+:is(#profileBox,#practice) button{margin:12px 10px 12px 0}
+:is(#profileBox,#practice) label{display:block;margin:6px 0}
+:is(#profileBox,#practice) h3{margin-top:18px}
+#practice canvas{max-width:700px;display:block}
+#profileBox button+button{color:#903e21;border-color:#d9bfad;background:white}
+@media(max-width:960px){.bar{gap:12px}nav{gap:17px}}
+@media(max-width:530px){nav{justify-content:space-between;gap:3px}nav a{font-size:13px}}

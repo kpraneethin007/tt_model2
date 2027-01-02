@@ -29,13 +29,13 @@ def convert_world_landmarks(world, image, threshold=.5):
         return None
     return joints
 
-def export(video, model, output, sample_fps=10, max_seconds=60):
+def export(video, model, output, sample_fps=10, max_seconds=60, start_seconds=0):
     import cv2
     import mediapipe as mp
     from ttanalytics.video import probe
     if not Path(model).is_file():
         raise ValueError("A local Pose Landmarker .task model is required")
-    if not (0<sample_fps<=30 and 0<max_seconds<=60):
+    if not (0<sample_fps<=30 and 0<max_seconds<=60 and 0<=start_seconds and math.isfinite(start_seconds)):
         raise ValueError("Invalid sampling rate or clip duration")
     info=probe(video)
     cap=cv2.VideoCapture(str(video))
@@ -52,10 +52,10 @@ def export(video, model, output, sample_fps=10, max_seconds=60):
         with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as estimator:
             stride=max(1,math.ceil(fps/sample_fps))
             i=0
-            while i/fps<max_seconds:
+            while i/fps<start_seconds+max_seconds:
                 ok,frame=cap.read()
                 if not ok: break
-                if i%stride==0:
+                if i/fps>=start_seconds and i%stride==0:
                     t=i/fps
                     image=mp.Image(image_format=mp.ImageFormat.SRGB,data=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB))
                     prediction=estimator.detect_for_video(image,round(t*1000))

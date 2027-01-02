@@ -1,4 +1,5 @@
 """Worker-only orchestration: validate input, calibrate, track, render, report."""
+import os
 import json, shutil, uuid, subprocess, logging, threading
 from pathlib import Path
 from fastapi import File, Form, HTTPException, UploadFile
@@ -118,6 +119,19 @@ def analyze_video(
                 payload["diagnostics"]["warnings"].append("Shot analysis unavailable. Pose review remains available.")
         if calibration_mode == "solo_uncalibrated":
             payload["diagnostics"]["warnings"].append("Solo practice: fixed camera, one visible player only; ambiguous frames omitted. No table calibration or persistent identity.")
+        task = os.getenv("RALLYSENSE_WORLD_TASK")
+        if task and calibration_mode == "solo_uncalibrated" and opts.max_s<=60:
+            try:
+                from app.pose3d import export
+                world = export(source, task, out_dir/"world.json", max_seconds=opts.max_s,
+                               start_seconds=opts.start_s)
+                if world["frames"]:
+                    payload["world"] = world
+                else:
+                    payload["diagnostics"]["warnings"].append("No unambiguous 3D samples.")
+            except Exception:
+                logging.exception("Optional 3D export failed")
+                payload["diagnostics"]["warnings"].append("3D estimates unavailable. Use the 2D replay.")
         (job_dir/"result.json").write_text(json.dumps(payload,indent=2))
         logging.info("job=%s stage=completed frames=%s ball=%s poses=%s", job_id, result.frames_processed, len(result.ball), len(result.poses))
         return payload

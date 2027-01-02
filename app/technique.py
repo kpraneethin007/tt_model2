@@ -93,13 +93,22 @@ def biomechanics(frames,peak,events):
     window=[f for f in frames if start<=f['t']<=end]
     coverage=sum(f['joints'][w] is not None for f in window)/max(1,len(window))
     values={'elbow_deg':[],'stance_torso':[],'left_knee_deg':[],'right_knee_deg':[]}
+    values.update(shoulder_deg=[],trunk_lean_deg=[],wrist_height_torso=[],racket_reach_torso=[])
     for f in window:
         j=f['joints']
-        for name,ids in [('elbow_deg',(s,e,w)),('left_knee_deg',(11,13,15)),('right_knee_deg',(12,14,16))]:
+        for name,ids in [('elbow_deg',(s,e,w)),('shoulder_deg',(s+6,s,e)),('left_knee_deg',(11,13,15)),('right_knee_deg',(12,14,16))]:
             if all(j[k] is not None for k in ids):
                 a=angle(*[np.array(j[k]) for k in ids])
                 if a is not None:
                     values[name].append(a)
+        if j[5] and j[6] and j[11] and j[12]:
+            axis=np.mean([j[5],j[6]],axis=0)-np.mean([j[11],j[12]],axis=0)
+            if np.linalg.norm(axis)>.01:
+                values['trunk_lean_deg'].append(float(np.degrees(np.arctan2(abs(axis[0]),-axis[1]))))
+        if j[w]:
+            values['wrist_height_torso'].append(-j[w][1])
+            if f.get('racket_arm')==arm and f.get('racket_points',[None])[0]:
+                values['racket_reach_torso'].append(float(np.linalg.norm(np.subtract(f['racket_points'][0],j[w]))))
         if j[15] and j[16]:
             values['stance_torso'].append(float(np.linalg.norm(np.subtract(j[15],j[16]))))
     metrics={name:dict(min=round(min(v),2),max=round(max(v),2),samples=len(v))
@@ -128,7 +137,8 @@ def biomechanics(frames,peak,events):
         for k in range(len(deltas)-1):
             if np.dot(deltas[k],deltas[-1])<0:
                 reversal=pre[k+1]['t']
-    return dict(metrics=metrics,wrist_coverage=round(coverage,3),
+    return dict(metrics=metrics,preparation_s=round(start-before[0]['t'],3) if reversal and len(before)>=2 else None,
+        wrist_coverage=round(coverage,3),
         phases=dict(preparation=before[0]['t'] if len(before)>=2 else None,
                     backswing=start if reversal else None,forward_swing=reversal,
                     potential_contact=contact,follow_through=end if contact and end>contact else None,

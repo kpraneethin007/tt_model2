@@ -5,6 +5,7 @@ function renderShots(data) {
  video.ontimeupdate=null;
  video.playbackRate=1;
  panel.replaceChildren();
+ panel.dataset.job=data.job_id;
  panel.hidden=!report;
  if(!report)return;
  const add=(parent,tag,text)=>{
@@ -85,9 +86,10 @@ function renderShots(data) {
   ask.disabled=true;response.replaceChildren();
   try{
    const r=await fetch('/api/coach/'+data.job_id,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({question:q.value.trim()||q.placeholder,player:picker.value,index:selected,previous:prior.value.trim()||null,comparable:checked.checked})});
+    body:JSON.stringify({skip_drills:!!window.skipPracticeDrills?.(),question:q.value.trim()||q.placeholder,player:picker.value,index:selected,previous:prior.value.trim()||null,comparable:checked.checked})});
    const a=await r.json();if(!r.ok)throw Error(typeof a.detail==='string'?a.detail:'Check the session and question.');
-   add(response,'p',a.message);add(response,'b',a.status);add(response,'p',a.drill);
+   if(panel.dataset.job!==data.job_id)return;
+   add(response,'p',a.message);add(response,'b',a.status);add(response,'p',window.skipPracticeDrills?.()?'Exercise suggestions are off for this profile.':a.drill);
    if(a.source?.startsWith('https://doi.org/')){const link=add(response,'a','Research context');link.href=a.source;link.target='_blank';link.rel='noopener';}
   }catch(e){add(response,'p',e.message);}finally{ask.disabled=false;}
  };

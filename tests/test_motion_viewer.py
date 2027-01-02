@@ -37,6 +37,11 @@ assert.ok(Math.abs(get('retargetWorldFrame(f,{"5:7":.2,"7:9":.5}).joints[9][0]')
 assert.ok(Math.abs(get('retargetWorldFrame(f,{"5:7":.2,"7:9":.5}).joints[9][1]')-.5)<1e-10);
 assert.equal(get('retargetWorldFrame(f,lens).joints[10]'),null);
 assert.equal(get('f.joints[7][0]'),.4);
+get('var solved=solveWorldChains(f,{"5:7":.35,"7:9":.25}).joints');
+assert.ok(Math.abs(get('Math.hypot(...solved[7])')-.35)<1e-9);
+assert.ok(Math.abs(get('Math.hypot(...solved[9].map((v,i)=>v-solved[7][i]))')-.25)<1e-9);
+assert.equal(get('solved[9][0]'),.4);
+assert.equal(get('solved[10]'),null);
 
 assert.equal(get('validateCoachingReference({dimension:"2D image plane",players:{near:{frames:[]},far:{frames:[]}}})'),true);
 assert.equal(get('validateCoachingReference({dimension:"2D image plane",players:{near:{frames:[{t:0,joints:Array(17).fill([0,0,1])}]},far:{frames:[]}}})'),false);
