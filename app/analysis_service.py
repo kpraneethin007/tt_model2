@@ -120,6 +120,13 @@ def analyze_video(
         if calibration_mode == "solo_uncalibrated":
             payload["diagnostics"]["warnings"].append("Solo practice: fixed camera, one visible player only; ambiguous frames omitted. No table calibration or persistent identity.")
         task = os.getenv("RALLYSENSE_WORLD_TASK")
+        if corners and result.poses and opts.max_s <= 60:
+            try:
+                from app.court import game_report
+                payload["court"] = game_report(source, result, opts, task)
+            except Exception:
+                logging.exception("Optional two-player comparison failed")
+                payload["diagnostics"]["warnings"].append("Court replay unavailable for this clip.")
         if task and calibration_mode == "solo_uncalibrated" and opts.max_s<=60:
             try:
                 from app.pose3d import export

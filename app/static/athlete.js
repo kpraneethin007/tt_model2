@@ -185,7 +185,7 @@ const Athlete = (() => {
   // Per-pixel depth makes a forearm passing behind the torso disappear correctly.
   // Interpolate vertex light, then add contact shading from neighboring depths.
   const buffers=new WeakMap();
-  function render(ctx,frame,project,{sport=false,reference=false,hints=true}={}){
+  function render(ctx,frame,project,{sport=false,reference=false,hints=true,layer=false,jersey=null}={}){
     const w=ctx.canvas.width,h=ctx.canvas.height,N=w*h;
     let buf=buffers.get(ctx);
     if(!buf||buf.z.length!==N){
@@ -196,7 +196,7 @@ const Athlete = (() => {
     z.fill(1e5);
     const palette=[
       [236,242,247],
-      sport?(reference?[35,178,155]:[24,112,115]):[224,234,241],
+      jersey|| (sport?(reference?[35,178,155]:[24,112,115]):[224,234,241]),
       sport?[37,55,74]:[197,213,224],
       reference?[250,156,78]:[24,159,145],
       [249,250,248]
@@ -245,14 +245,15 @@ const Athlete = (() => {
     const feet=sculpt(frame,emit,hints).map(project);
     const bg=ctx.createRadialGradient(w*.35,h*.38,0,w*.45,h*.52,w*.77);
     bg.addColorStop(0,'#f8fafb');bg.addColorStop(.64,'#dfe8ec');bg.addColorStop(1,'#bfced7');
-    ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+    if(layer)ctx.clearRect(0,0,w,h);
+    else {ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);}
     function shade(x,y,sx,sy,opacity){
       ctx.save();ctx.translate(x,y);ctx.scale(sx,sy);
       const g=ctx.createRadialGradient(0,0,0,0,0,1);
       g.addColorStop(0,'rgba(28,50,67,'+opacity+')');g.addColorStop(1,'rgba(28,50,67,0)');
       ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
     }
-    if(feet.length){
+    if(feet.length&&!layer){
       const floor=Math.max(...feet.map(q=>q[1]));
       shade(w*.54,floor,w*.37,h*.043,.18);
       for(const [x,y] of feet)shade(x,y,w*.097,h*.016,.42);
@@ -268,6 +269,7 @@ const Athlete = (() => {
       }
       const color=palette[id[index]],v=Math.max(.25,light[index]-.031*ao);
       const spec=Math.max(0,v-.93)*85;
+      pixels[4*index+3]=255;
       pixels[4*index]=color[0]*v+spec-11*(1-v);
       pixels[4*index+1]=color[1]*v+spec;
       pixels[4*index+2]=color[2]*v+spec+20*(1-v);

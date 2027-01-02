@@ -57,3 +57,30 @@ The dashboard uses the normal sampling rate. For a denser private export, run th
     python -m app.pose3d /private/solo.mp4 /private/model.task /private/body.json --fps 30
 
 A four-second, 30 FPS development run retained 116 of 120 samples with the new exporter. This count describes coverage on one clip. It does not measure accuracy. Earlier 3D sample counts in this document describe the previous exporter.
+
+## Rally comparison
+
+Use Match with player tracking enabled and a calibrated table. Choose a short
+interval containing both players. The comparison appears for intervals up to
+60 seconds when both ends have usable shoulder and hip samples. The player
+at the near end wears violet and the far player wears teal. Check assignments
+against the footage, particularly with officials and neighboring courts.
+
+For intervals up to 12 seconds, a configured RALLYSENSE_WORLD_TASK enables
+per-player depth estimation. Crops with missing or ambiguous matches fall
+back to image-plane figures. The display aligns estimated body shape to
+tracked image positions. It does not reconstruct metric court depth.
+
+Pause near a strike, select the player and playing arm, and choose **Set
+contact here**. Step frames or play at quarter speed. The alternative view
+rotates the upper arm and forearm in the camera plane around the selected
+time. The opponent continues the recorded motion. The green arc starts at
+a candidate paddle centre or near the wrist and goes to a separately chosen
+target. It illustrates a scenario. It cannot predict flight from an arm
+angle or establish that a change improves technique.
+
+Orange positions exclude interpolated points. If tracking fails, open
+**Mark a missed ball** and tap a visible ball on the paused preview. The
+replay maps the tap into the calibrated view when alignment is available.
+**Restore this frame** reverts the edit. Edits are temporary and do not
+change exported measurements, coaching, or training labels.

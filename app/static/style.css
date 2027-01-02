@@ -138,3 +138,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 #worldPoseViewer .viewButtons{display:inline-flex;gap:5px}
 #worldPoseViewer .viewButtons button{color:var(--green);background:var(--soft);padding:10px}
 @media(max-width:620px){#worldPoseViewer .bodyStages.paired{grid-template-columns:1fr}}
+.rallyStages,.courtSettings{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rallyStages h3{margin:2px 0 10px;font-size:16px}
+.rallyStages>div+div h3,#courtReplay output{color:var(--green)}
+.rallyStages canvas{display:block}
+#courtReplay .viewButtons button{margin:0}
+#courtReplay .viewButtons button:not(:first-child){background:var(--soft);color:var(--green)}
+#courtReplay input[type=range]{padding:0;margin:14px 0;cursor:pointer}
+#courtReplay .hint{margin-top:9px}
+.courtSettings{margin-top:20px;grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px}
+#courtReplay [role=status]{font-size:14px;background:var(--soft);padding:12px;border-radius:10px}
+@media(max-width:850px){.rallyStages{grid-template-columns:1fr}.courtSettings{grid-template-columns:1fr 1fr}}
