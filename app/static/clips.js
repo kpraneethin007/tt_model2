@@ -1,16 +1,21 @@
-// Point outcomes are personal review labels. A final tracked hit cannot establish the winner.
+// Predictions describe table ends. Keep personal labels from older sessions unassigned.
+const pointReasons = {
+  double_bounce:'Two bounces on the receiving side',
+  own_side_bounce:'Return landed on the hitter’s side',
+  projected_exit:'Ball appeared to travel beyond the receiving end',
+};
 function clipCandidates(data, duration) {
   const offset = data.preview_start ?? data.intelligence?.start ?? 0;
   const clips = [];
-  function append(kind, start, end, title) {
+  function append(kind, start, end, title, point) {
     if (![start,end].every(Number.isFinite) || end < start || end < offset || start >= offset+duration) return;
     const finish = Math.min(duration, end-offset+.6);
     const begin = Math.max(0, finish-6, start-offset-.8);
-    clips.push({id:[kind,start,end].join('/'), kind, title, begin, finish});
+    clips.push({id:[kind,start,end].join('/'), kind, title, begin, finish, point});
   }
   for (const r of data.rallies || []) {
-    append(r.shots_estimate >= 5 ? 'long' : 'short', r.start_t, r.end_t,
-      'Rally '+r.index+' · ~'+r.shots_estimate+' shots');
+    append(r.length_group ?? (r.shots_estimate >= 5 ? 'long' : 'short'), r.start_t, r.end_t,
+      'Rally '+r.index+' · ~'+r.shots_estimate+' shots', r.point);
   }
   // Group overlapping movement windows from either player if ball tracking has gaps.
   const rallies = (data.rallies || []).slice().sort((a,b)=>a.start_t-b.start_t);
@@ -94,6 +99,11 @@ function renderClips(data) {
   const hint=add(root,'small','');
   const filters=add(root,'div','');
   filters.className='clipBar';
+  const player=add(filters,'select','');
+  player.setAttribute('aria-label','Player end');
+  add(player,'option','Near player').value='near';
+  add(player,'option','Far player').value='far';
+  player.onchange=()=>{stop();draw();};
   const tabs=add(filters,'div','');
   tabs.className='clipTabs';
   const category=add(filters,'select','');
@@ -141,14 +151,21 @@ function renderClips(data) {
   function draw() {
     const ready=Number.isFinite(video.duration) && video.duration>0;
     create.disabled=!ready;
-    hint.textContent='Tag from your perspective. Clips show up to 6 seconds around the ending. Pause at a missed point and choose + Clip here. '+
+    hint.textContent='Won and Lost follow the selected table end. Check estimates before scoring. Choose Won or Lost to confirm or correct. '+
       (persistent?'Labels stay in this browser.':'Storage unavailable. Labels last for this review only.');
     const extra=manual.filter(t=>t<=video.duration+.01).map(t=>({
       id:'manual/'+t,kind:'manual',title:'My clip',t,begin:Math.max(0,t-5),finish:Math.min(video.duration,t+1)
     }));
     const group=candidates.concat(extra).filter(c=>category.value==='all' ||
       (category.value==='saved'?labels[c.id]?.saved:c.kind===category.value)).sort((a,b)=>a.finish-b.finish);
-    const match=(c,filter)=>filter==='all'||(labels[c.id]?.result||'unknown')===filter;
+    function result(c) {
+      const label=labels[c.id];
+      if (label?.result) return 'unknown'; // Older tags have no player identity.
+      const winner=label?.winner ?? c.point?.winner;
+      if (winner!=='near' && winner!=='far') return 'unknown';
+      return winner===player.value?'won':'lost';
+    }
+    const match=(c,filter)=>filter==='all'||result(c)===filter;
     tabs.replaceChildren();
     for (const [id,title] of Object.entries({all:'All',won:'Won',lost:'Lost',unknown:'Unreviewed'})) {
       const tab=button(tabs,title+' '+group.filter(c=>match(c,id)).length,()=>{
@@ -172,14 +189,31 @@ function renderClips(data) {
       replay.setAttribute('aria-current',String(c===active || c.id===active?.id));
       add(replay,'small',time(offset+c.begin)+' – '+time(offset+c.finish)+' · '+(c.finish-c.begin).toFixed(1)+' s');
       const actions=add(row,'div','');
+      const value=result(c);
+      const reviewed=label.winner==='near'||label.winner==='far';
+      const verdict=value==='won'?'Won':'Lost';
+      if (value!=='unknown') {
+        add(replay,'small',reviewed?'Reviewed · '+verdict:
+          'Estimated · '+verdict+' · '+(pointReasons[c.point.reason] || 'Check the ending'));
+      } else if (label.result && label.result!=='unknown') {
+        add(replay,'small','Earlier personal tag · '+label.result+' · Select the player to assign it');
+      } else if (c.point) {
+        add(replay,'small','Unreviewed · Check the ending');
+      }
       function update(value) {
         stop();
         labels[c.id]={...label,...value};
         save();draw();
       }
       for (const [id,name] of [['won','Won'],['lost','Lost']]) {
-        const tag=button(actions,name,()=>update({result:label.result===id?'unknown':id}));
-        tag.setAttribute('aria-pressed',String(label.result===id));
+        const opposite=player.value==='near'?'far':'near';
+        const winner=id==='won'?player.value:opposite;
+        const tag=button(actions,name,()=>update({winner:label.winner===winner?'unknown':winner,result:null}));
+        tag.setAttribute('aria-pressed',String(label.winner===winner));
+      }
+      if (c.point?.winner) {
+        const override=!!(label.winner || label.result);
+        button(actions,override?'Reset estimate':'Unsure',()=>update({winner:override?null:'unknown',result:null}));
       }
       const star=button(actions,label.saved?'★':'☆',()=>update({saved:!label.saved}));
       star.setAttribute('aria-label','Favorite '+c.title);

@@ -167,3 +167,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 #clipReview .clipList button:nth-child(2)[aria-pressed=true]{background:#963e2c}
 @media(max-width:600px){#clipReview button{font-size:13px;padding:9px 7px}
 #clipReview .clipTabs{flex-basis:100%}#clipReview .clipList .clipBar>div{flex-basis:100%}}
+#clipReview .clipList .clipBar>button{flex-basis:245px}
+#clipReview .clipList small+small{font-size:12px;line-height:1.35;color:var(--green)}
+#clipReview select[aria-label="Player end"]{background:var(--soft);color:var(--green);font-weight:600}

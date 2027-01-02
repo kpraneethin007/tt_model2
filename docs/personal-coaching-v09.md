@@ -94,8 +94,12 @@ and are capped at six seconds. Long rallies have at least five estimated
 shots. Movement-only clips group nearby motion candidates outside detected
 rallies and may include activity between points.
 
-Choose **Won** or **Lost** from your own perspective. Tap again to clear
-the label. The star saves a favorite. Combine the outcome tabs with the
+Select **Near player** or **Far player** by calibrated table end. When players
+change ends, switch the selector to follow the same person. Won and Lost
+include estimates and reviewed results. **Won** and **Lost** on a row confirm
+or correct the selected player’s outcome and update both ends. Tap the same
+label again to leave it unreviewed. **Unsure** suppresses a prediction and
+**Reset estimate** restores it. Earlier personal labels need an assigned end. The star saves a favorite. Combine the outcome tabs with the
 group selector, for example **Lost** and **Long**. To add a missed moment,
 pause at its end and choose **+ Clip here** for up to five seconds before
 and one second after the playhead. Removing a manual clip leaves the
@@ -105,3 +109,20 @@ Labels and manual times are browser-local, keyed by recording and analysis
 window when a recording fingerprint is available, otherwise by job and
 window. They do not modify coaching or training data. Clips are playback
 windows into the existing preview and require access to that video.
+
+
+### Point classification
+
+Each rally in the API and rallies JSON has a length group and a point object
+with status, reason, evidence frame, winner, loser and both players’ results.
+Summary JSON aggregates estimates by end. Local review edits remain separate.
+
+The experimental singles rules require two opposing hits and evidence of an
+incoming bounce. The classifier examines raw bounces before the rally summary
+selects one landing per shot. A double bounce on the receiving end suggests
+the hitter won. A return bouncing on the hitter’s own side suggests a loss.
+A receiving-side bounce followed by sustained outward travel beyond the
+projected end line suggests an unreturned shot. Projection can mislead when
+the ball is airborne. Missing tracks, ambiguous landings and unsupported
+endings remain unknown. Serve faults, lets and umpire decisions require
+human review. These estimates have no verified scoring accuracy.

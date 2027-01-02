@@ -103,6 +103,14 @@ class AnalysisResult:
             },
             "rallies": {
                 "count": len(self.rallies),
+                "short": sum(n < 5 for n in shots),
+                "long": sum(n >= 5 for n in shots),
+                "estimated_points": {
+                    end: {"won": sum(r.point.winner == end for r in self.rallies),
+                          "lost": sum(r.point.winner is not None and r.point.winner != end for r in self.rallies)}
+                    for end in ("near", "far")
+                },
+                "unknown_points": sum(r.point.winner is None for r in self.rallies),
                 "avg_shots": round(float(np.mean(shots)), 1) if shots else 0.0,
                 "bounces_by_zone": dict(sorted(zones.items())),
             },
