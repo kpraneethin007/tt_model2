@@ -64,12 +64,20 @@ function mountWorldPoseViewer(){
  const root=document.getElementById("worldPoseViewer");if(!root)return;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  let actual=null,reference=null,elapsed=0,timer=null,lengths={};
- const info=el("p","Load single-player estimated 3D motion exports. Reference files are user-supplied and not verified corrections. Camera angle controls rotate the estimated body, not the original video.");
+ const info=el("p","Load estimated 3D motion from an upright, single-player recording. Drag the athlete to rotate. Reference files are user-supplied and not verified corrections. Camera angle controls rotate the estimated body, not the original video.");
  const status=el("p");status.setAttribute("aria-live","polite");
  const inputs=el("div");inputs.className="grid";
- const row=el("div");row.className="grid";
+ const row=el("div");row.className="grid bodyStages";
+ const options=el("div");options.className="bodyOptions";
+ const style=el("select");style.setAttribute("aria-label","Avatar appearance");
+ for(const title of ["Pearl mannequin","Training kit","Joint view"])style.append(el("option",title));
+ const complete=el("input");complete.type="checkbox";complete.checked=true;
+ const label=el("label"," Include lower-confidence limb estimates for display");label.prepend(complete);
+ const quality=el("p");quality.className="hint";
+ options.append(style,label);
+ style.onchange=complete.onchange=()=>{complete.disabled=style.selectedIndex===2;render();};
  const canvases=[];
- for(const title of ["Observed model-estimated 3D","Reference model-estimated 3D"]){const column=el("div"),c=el("canvas");c.width=360;c.height=360;c.style.width="100%";c.style.maxWidth="360px";column.append(el("h4",title),c);row.append(column);canvases.push(c);}
+ for(const title of ["Observed model-estimated 3D","Reference model-estimated 3D"]){const column=el("div"),c=el("canvas");c.width=720;c.height=720;c.style.width="100%";c.setAttribute("aria-label",title);column.append(el("h4",title),c);row.append(column);canvases.push(c);}
  const controls=el("div");controls.className="grid";
  const range=(name,min,max,step,value)=>{const label=el("label",name),input=el("input");input.type="range";input.min=min;input.max=max;input.step=step;input.value=value;label.append(input);controls.append(label);return input;};
  const seek=range("Elapsed time (s)",0,0,.05,0),yaw=range("Rotate view",-180,180,1,0),pitch=range("Tilt view",-60,60,1,0);
@@ -82,7 +90,21 @@ function mountWorldPoseViewer(){
  const overlay=el("input");overlay.type="checkbox";
  const overlayLabel=el("label"," Overlay reference on observed motion · orange marks show separation");
  overlayLabel.prepend(overlay);
- const presets=el("div");
+ const presets=el("div");presets.className="viewButtons";
+ for(const c of canvases){
+  let drag=null;
+  c.onpointerdown=e=>{
+   drag=[e.clientX,e.clientY,+yaw.value,+pitch.value];
+   c.setPointerCapture(e.pointerId);
+  };
+  c.onpointermove=e=>{
+   if(!drag)return;
+   yaw.value=((drag[2]+(e.clientX-drag[0])*.65+540)%360+360)%360-180;
+   pitch.value=Math.min(90,Math.max(-60,drag[3]+(e.clientY-drag[1])*.4));
+   render();
+  };
+  c.onlostpointercapture=c.onpointercancel=c.onpointerup=()=>{drag=null;};
+ }
  for(const [name,y,p] of [["Front",0,0],["Side",90,0],["Rear",180,0],["Overhead",0,90]]){
   const b=el("button",name);b.type="button";presets.append(b);
   b.onclick=()=>{yaw.value=y;pitch.value=p;render();};
@@ -108,45 +130,71 @@ function mountWorldPoseViewer(){
   const referenceOffset=Number(offset.value)||0;
   alignment.textContent=retarget.checked?"Reference adapted using "+Object.keys(lengths).length+"/8 observed median limb lengths; unreviewed comparison only.":"Reference uses its original model-estimated coordinates. Set an offset to manually align motions.";
   const radians=Math.PI/180;
+  const project=q=>projectWorldPoint(q,+yaw.value*radians,+pitch.value*radians);
+  const messages=[];
+  const skeleton=style.selectedIndex===2;
+  const showHints=complete.checked&&!skeleton;
+  canvases[1].parentElement.hidden=!reference;
+  row.classList.toggle("paired",!!reference);
+  for(const e of [offsetLabel,retargetLabel,overlayLabel,alignment])e.hidden=!reference;
   let observed=null;
-  for(const [i,report] of [actual,reference].entries()){
-   const c=canvases[i],ctx=c.getContext("2d");ctx.fillStyle="#101827";ctx.fillRect(0,0,c.width,c.height);
-   let f=report?.frames.length?coachingNearest(report.frames,report.frames[0].t+elapsed+(i?referenceOffset:0)):null;
-   if(i&&f&&retarget.checked)f=solveWorldChains(f,lengths);
-   if(!f){ctx.fillStyle="#aab8c8";ctx.fillText(report?"No nearby estimated pose":i?"Load a reference to compare":"Load a motion to begin",20,40);continue;}
-   const p=f.joints.map(q=>q===null?null:projectWorldPoint(q,Number(yaw.value)*radians,Number(pitch.value)*radians));
-   if(!i)observed=p;
-   const xy=q=>[180+q[0]*145,150+q[1]*145];
-   const edges=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
-   const segments=edges.filter(([a,b])=>p[a]&&p[b]).map(([a,b])=>[p[a],p[b]]).sort((a,b)=>(b[0][2]+b[1][2])-(a[0][2]+a[1][2]));
-   const tint=i?"#5de0ca":"#c4d5ef";
-   if([5,6,11,12].every(k=>p[k])){
-     const shade=ctx.createLinearGradient(...xy(p[5]),...xy(p[12]));
-     shade.addColorStop(0,i?"#148270":"#396190");shade.addColorStop(1,i?"#21534f":"#203957");
-     ctx.fillStyle=shade;ctx.beginPath();
-     for(const k of [5,6,12,11])ctx.lineTo(...xy(p[k]));
-     ctx.closePath();ctx.fill();
-   }
-   ctx.strokeStyle=tint;ctx.lineWidth=13;ctx.lineCap="round";
-   for(const [a,b] of segments){ctx.beginPath();ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));ctx.stroke();}
-   ctx.fillStyle="#e1e8ef";for(const q of p){if(!q)continue;ctx.beginPath();ctx.arc(...xy(q),5,0,Math.PI*2);ctx.fill();}
-   if(p[0]){
-     ctx.fillStyle=tint;ctx.beginPath();ctx.arc(...xy(p[0]),14,0,Math.PI*2);ctx.fill();
-   }
-   for(const k of [9,10])if(p[k]){
-     ctx.strokeStyle="#ffb066";ctx.lineWidth=2;ctx.beginPath();ctx.arc(...xy(p[k]),9,0,Math.PI*2);ctx.stroke();
-   }
-   if(i&&overlay.checked&&observed){
-    const left=canvases[0].getContext("2d");
-    left.save();left.strokeStyle="#5de0ca";left.lineWidth=5;
-    for(const [a,b] of segments){left.beginPath();left.moveTo(...xy(a));left.lineTo(...xy(b));left.stroke();}
-    left.strokeStyle="#ff9949";left.lineWidth=2;
-    for(const k of [7,8,9,10,13,14,15,16])if(p[k]&&observed[k]){
-      left.beginPath();left.moveTo(...xy(observed[k]));left.lineTo(...xy(p[k]));left.stroke();
-    }
-    left.restore();
-   }
+  const poses=[actual,reference].map((report,i)=>{
+    if(!report?.frames.length)return null;
+    const t=report.frames[0].t+elapsed+(i?referenceOffset:0);
+    let f=coachingNearest(report.frames,t,.075);
+    if(f&&!skeleton)f=Athlete.soften(report.frames,f,showHints);
+    if(!f)return null;
+    return i&&retarget.checked?solveWorldChains(f,lengths):f;
+  });
+  let radius=1.09;
+  for(const f of poses)if(f)for(const q of f.joints)if(q){
+    const [x,y]=project(q);
+    radius=Math.max(radius,Math.abs(x)+.20,Math.abs(y)+.20);
   }
+  const scale=360/radius;
+  const screen=q=>{
+    const [x,y,z]=project(q);
+    return [360+x*scale,368+y*scale,z*scale];
+  };
+  const edges=[[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16],[0,5],[0,6]];
+  function line(ctx,a,b,color,size){
+    if(!a||!b)return;
+    ctx.strokeStyle=color;ctx.lineWidth=size;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+  for(const [i,f] of poses.entries()){
+    if(i&&!reference)continue;
+    const canvas=canvases[i],ctx=canvas.getContext("2d",{willReadFrequently:true});
+    const report=i?reference:actual;
+    if(!f||![5,6,11,12].every(k=>f.joints[k])||
+       f.joints[5][1]+f.joints[6][1]>=f.joints[11][1]+f.joints[12][1]){
+      ctx.fillStyle="#e7eff1";ctx.fillRect(0,0,720,720);
+      ctx.fillStyle="#39545b";ctx.font="22px system-ui";ctx.textAlign="center";
+      ctx.fillText(report?"No reliable upright pose at this time":"Load a motion to begin",360,360);
+      continue;
+    }
+    const points=f.joints.map(q=>q&&screen(q));
+    if(!i)observed=points;
+    if(!skeleton){
+      Athlete.render(ctx,f,screen,{sport:style.selectedIndex===1,reference:!!i,hints:showHints});
+      const missing=f.joints.flatMap((q,k)=>q||k===1||k===2?[]:[k]);
+      const filled=missing.filter(k=>showHints&&Array.isArray(f.avatar?.[k])).length;
+      if(missing.length)messages.push((i?"Reference":"Player")+" · "+filled+" lower-confidence joints shown, "+(missing.length-filled)+" unavailable.");
+    }else{
+      ctx.fillStyle="#101827";ctx.fillRect(0,0,720,720);
+      for(const [a,b] of edges)line(ctx,points[a],points[b],i?"#5de0ca":"#b9d1eb",9);
+      for(const p of points)if(p){
+        ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(p[0],p[1],8,0,Math.PI*2);ctx.fill();
+      }
+    }
+    if(i&&overlay.checked&&observed){
+      const left=canvases[0].getContext("2d");
+      for(const [a,b] of edges)line(left,points[a],points[b],skeleton?"#5de0ca":"#047866",6);
+      for(const k of [7,8,9,10,13,14,15,16])line(left,observed[k],points[k],"#f47836",4);
+    }
+  }
+  quality.textContent=skeleton?"Only confidence-gated joints are shown.":
+    messages.join(" ")+" Drag to rotate. Body shape, hands and shoes are illustrative. High-rate motion is smoothed for display only.";
  }
  for(const [i,title] of ["Observed motion JSON","Reference motion JSON"].entries()){
   const label=el("label",title),input=el("input");input.type="file";input.accept=".json,application/json";label.append(input);inputs.append(label);
@@ -168,10 +216,13 @@ function mountWorldPoseViewer(){
   updateComparison();seek.max=duration();seek.value=0;play.disabled=!actual||duration()<=0;render();
  });
  root.addEventListener("clear-comparison",()=>{
-  stop();actual=null;reference=null;offset.value=0;seek.value=0;play.disabled=true;
+  stop();actual=null;reference=null;imports.open=true;offset.value=0;seek.value=0;play.disabled=true;
   for(const input of inputs.querySelectorAll("input"))input.value="";
   status.textContent="";updateComparison();render();
  });
- root.append(info,inputs,status,row,presets,controls,offsetLabel,retargetLabel,overlayLabel,alignment,play,clock);render();
+ const imports=el("details");imports.open=true;
+ imports.append(el("summary","Import motion files"),info,inputs);
+ root.addEventListener("rallysense-world-pose",()=>{if(actual)imports.open=false;});
+ root.append(imports,status,options,row,quality,play,presets,clock,controls,offsetLabel,retargetLabel,overlayLabel,alignment);render();
 }
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",mountWorldPoseViewer);

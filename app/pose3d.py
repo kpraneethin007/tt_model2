@@ -29,6 +29,54 @@ def convert_world_landmarks(world, image, threshold=.5):
         return None
     return joints
 
+def avatar_hints(world, joints):
+    """Separate display-only predictions. Never substitute these in measurement joints."""
+    hints = {}
+    for k, idx in list(enumerate(COCO_TO_MP)) + [
+            ('leftToe',31),('rightToe',32),('leftIndex',19),('rightIndex',20)]:
+        if isinstance(k,int) and (joints[k] is not None):
+            continue
+        w = world[idx]
+        xyz = [float(w.x),float(w.y),float(w.z)]
+        if all(math.isfinite(v) and abs(v)<3 for v in xyz):
+            hints[str(k)] = xyz
+    return hints
+
+
+def upright(joints):
+    """Reject inverted torso estimates in upright table tennis recordings."""
+    return joints is not None and joints[5][1]+joints[6][1] < joints[11][1]+joints[12][1]
+
+
+def estimate_frame(estimator, frame):
+    import cv2
+    import mediapipe as mp
+    # A second crop context can rescue truncated detections on close-up footage.
+    # Never select between multiple players or reflect an inverted body.
+    pad = round(min(frame.shape[:2]) * .185)
+    candidate = None
+    for border in (0, pad):
+        view = cv2.copyMakeBorder(frame, border, border, border, border,
+                                  cv2.BORDER_CONSTANT) if border else frame
+        image = mp.Image(image_format=mp.ImageFormat.SRGB,
+                         data=cv2.cvtColor(view, cv2.COLOR_BGR2RGB))
+        prediction = estimator.detect(image)
+        if len(prediction.pose_world_landmarks)>1 or len(prediction.pose_landmarks)>1:
+            return None
+        if not prediction.pose_world_landmarks or not prediction.pose_landmarks:
+            continue
+        world = prediction.pose_world_landmarks[0]
+        joints = convert_world_landmarks(world, prediction.pose_landmarks[0])
+        if upright(joints):
+            pose = dict(joints=joints, avatar=avatar_hints(world,joints), padded=bool(border))
+            # Prefer a crop that resolves both ankles below the hip line.
+            if all(joints[k] and joints[k][1] > .35 for k in (15,16)):
+                return pose
+            if candidate is None:
+                candidate = pose
+    return candidate
+
+
 def export(video, model, output, sample_fps=10, max_seconds=60, start_seconds=0):
     import cv2
     import mediapipe as mp
@@ -46,7 +94,7 @@ def export(video, model, output, sample_fps=10, max_seconds=60, start_seconds=0)
             raise ValueError("Cannot read video with valid frame rate")
         opts=mp.tasks.vision.PoseLandmarkerOptions(
             base_options=mp.tasks.BaseOptions(model_asset_path=str(model)),
-            running_mode=mp.tasks.vision.RunningMode.VIDEO,
+            running_mode=mp.tasks.vision.RunningMode.IMAGE,
             num_poses=2,
             min_pose_detection_confidence=.5,min_pose_presence_confidence=.5,min_tracking_confidence=.5)
         with mp.tasks.vision.PoseLandmarker.create_from_options(opts) as estimator:
@@ -57,12 +105,9 @@ def export(video, model, output, sample_fps=10, max_seconds=60, start_seconds=0)
                 if not ok: break
                 if i/fps>=start_seconds and i%stride==0:
                     t=i/fps
-                    image=mp.Image(image_format=mp.ImageFormat.SRGB,data=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB))
-                    prediction=estimator.detect_for_video(image,round(t*1000))
-                    # Refuse ambiguous multi-person frames rather than switching identity.
-                    if len(prediction.pose_world_landmarks)==1 and len(prediction.pose_landmarks)==1:
-                        joints=convert_world_landmarks(prediction.pose_world_landmarks[0],prediction.pose_landmarks[0])
-                        if joints is not None: frames.append({"t":t,"joints":joints})
+                    pose = estimate_frame(estimator, frame)
+                    if pose:
+                        frames.append(dict(t=t, **pose))
                 i+=1
     finally:
         cap.release()

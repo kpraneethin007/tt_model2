@@ -45,3 +45,15 @@ This version moves correction selection out of generic job analysis. Migrate any
 Run the application and vendored pytest suites separately with PYTHONPATH=.:vendor/ttanalytics/src. For a private integrated browser diagnostic use python tests/shot_video_check.py VIDEO PRIVATE_OUTPUT. Use an authorized short solo crop with movement and local model dependencies. Keep the output private.
 
 Tests use synthetic fixtures for approved-rule paths, movement alignment, multiple sessions, duplicate rejection and deletion. No review or ground truth follows from those fixtures. The real four-second diagnostic produced four movement candidates, two per arm, with 36 retained 2D poses and 38 estimated 3D samples. This clip cannot establish a comparable three-repetition baseline. Independent player and session validation, coach-reviewed references and verified stroke labels remain necessary. No new learning model was trained on these provisional observations.
+
+## Full-body viewer update
+
+Motion Lab renders an original 3D mannequin with elliptical body sections, depth-tested surfaces, soft contact shading and two finishes. Select **Pearl mannequin** or **Training kit** and drag the figure to orbit. **Joint view** shows the original confidence-gated positions. The stage is hip-relative. The cast shadow, body dimensions, fingers, shoes and clothing illustrate motion and cannot establish floor contact, grip, anatomy or racket orientation.
+
+The optional Python exporter now detects each sampled frame independently. It can retry a padded view on weak or inverted estimates, and skips inverted torsos or ambiguous multiple people in upright recordings. The optional frame field `avatar` contains model predictions for missing landmarks and directions for hands and feet. These are private, lower-confidence visualization data. Turn off the limb-estimate toggle to omit them. They do not populate `joints`, enter metrics or appear in reviewed reference packet exports. Older JSON exports still work, but unresolved limbs may be absent. The body view smooths adjacent high-rate samples for display only.
+
+The dashboard uses the normal sampling rate. For a denser private export, run the following with MediaPipe and a local task file, then import the JSON as the observed motion.
+
+    python -m app.pose3d /private/solo.mp4 /private/model.task /private/body.json --fps 30
+
+A four-second, 30 FPS development run retained 116 of 120 samples with the new exporter. This count describes coverage on one clip. It does not measure accuracy. Earlier 3D sample counts in this document describe the previous exporter.

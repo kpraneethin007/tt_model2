@@ -9,7 +9,7 @@ CHROME=next((p for name in ("google-chrome","chromium","chromium-browser") if (p
 
 @pytest.mark.skipif(CHROME is None,reason="Chromium browser unavailable")
 def test_coaching_motion_viewers_in_browser(tmp_path):
-    js="\n".join((ROOT/"app/static"/name).read_text() for name in ("coaching.js","world_pose.js"))
+    js="\n".join((ROOT/"app/static"/name).read_text() for name in ("coaching.js","athlete.js","world_pose.js"))
     checks=r"""
 const check=(condition,message)=>{if(!condition)throw Error(message);};
 try {
@@ -35,6 +35,27 @@ try {
  const yaw=world.querySelectorAll('input[type="range"]')[1];
  yaw.value=45;yaw.dispatchEvent(new Event("input"));
  check(world.textContent.includes("not verified corrections"),"reference disclaimer");
+ const body=[ [0,-.64,-.1],null,null,null,null,[.16,-.46,0],[-.16,-.46,0],
+   [.26,-.19,0],[-.24,-.25,0],null,[-.4,-.34,-.2],[.09,0,0],[-.09,0,0],
+   [.13,.36,-.1],[-.14,.36,0],[.15,.71,0],[-.16,.7,0] ];
+ const fixture={schema:"rallysense-world-pose-v1",frames:[{t:0,joints:body,avatar:{9:[.26,-.18,-.21]}}]};
+ world.dispatchEvent(new Event('clear-comparison'));
+ world.dispatchEvent(new CustomEvent("rallysense-world-pose",{detail:{target:"actual",report:fixture}}));
+ const appearance=world.querySelector("select");
+ const surface=world.querySelector("canvas");
+ const key=()=>surface.toDataURL();
+ const pearl=key();
+ check(appearance.value==="Pearl mannequin","default body finish");
+ appearance.selectedIndex=1;appearance.dispatchEvent(new Event("change"));
+ const kit=key();
+ check(pearl!==kit,"training kit must change the rendered surface");
+ world.querySelector(".bodyOptions input").click();
+ check(kit!==key() && body[9]===null,"display hints must be optional and isolated");
+ const angle=world.querySelectorAll('input[type="range"]')[1];
+ const before=key();angle.value=-75;angle.dispatchEvent(new Event('input'));
+ check(key()!==before,"rotating the 3D body should change the image");
+ appearance.selectedIndex=2;appearance.dispatchEvent(new Event("change"));
+ check(world.textContent.includes("confidence-gated joints"),"skeleton view retained");
  document.body.dataset.result="pass";
 } catch(e) {document.body.dataset.result="fail";document.body.append(String(e));}
 """

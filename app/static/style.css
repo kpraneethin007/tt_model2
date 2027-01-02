@@ -126,3 +126,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 #profileBox button+button{color:#903e21;border-color:#d9bfad;background:white}
 @media(max-width:960px){.bar{gap:12px}nav{gap:17px}}
 @media(max-width:530px){nav{justify-content:space-between;gap:3px}nav a{font-size:13px}}
+#worldPoseViewer .bodyStages{grid-template-columns:1fr;margin:0}
+#worldPoseViewer .bodyStages.paired{grid-template-columns:1fr 1fr}
+.bodyStages>div{min-width:0;text-align:center}
+.bodyStages h4{margin:10px 0;color:var(--muted);font-size:13px}
+.bodyStages canvas{max-width:580px;cursor:grab;touch-action:none}
+.bodyStages canvas:active{cursor:grabbing}
+.bodyOptions,.viewButtons{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bodyOptions select{max-width:225px;font-weight:600}
+.bodyOptions label{font-size:14px;color:var(--muted)}
+#worldPoseViewer .viewButtons{display:inline-flex;gap:5px}
+#worldPoseViewer .viewButtons button{color:var(--green);background:var(--soft);padding:10px}
+@media(max-width:620px){#worldPoseViewer .bodyStages.paired{grid-template-columns:1fr}}

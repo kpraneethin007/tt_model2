@@ -18,3 +18,26 @@ def test_invalid_core_rejected():
 
 def test_wrong_landmark_shape_rejected():
     assert convert_world_landmarks([],points()) is None
+
+
+def test_display_estimates_are_isolated_and_finite():
+    from app.pose3d import avatar_hints
+    world, image=points(), points()
+    image[15].visibility=.2
+    world[31].z=float('inf')
+    joints=convert_world_landmarks(world,image)
+    hints=avatar_hints(world,joints)
+    assert hints['9']==[.15,.2,.3]
+    assert joints[9] is None
+    assert 'leftToe' not in hints
+    assert '10' not in hints
+
+
+def test_inverted_body_is_rejected():
+    from app.pose3d import upright
+    assert not upright(None)
+    j=[[0,0,0] for _ in range(17)]
+    j[5][1]=j[6][1]=.3
+    assert not upright(j)
+    j[5][1]=j[6][1]=-.3
+    assert upright(j)
