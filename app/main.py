@@ -25,3 +25,6 @@ def health():
     return {"status":"ok","service":"RallySense","version":VERSION,
             "analysis_engine":"ttanalytics-vendored","pose_optional":True,
             "learned_ball_model_available":(ROOT/"models"/"ball_indore.pt").exists()}
+
+from app.routes_coach import router as coach_router
+app.include_router(coach_router)

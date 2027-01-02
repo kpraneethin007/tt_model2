@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>RallySense · Private label review</title>
+<style>body{max-width:880px;margin:auto;color:#e4edff;background:#0b172b;padding:20px;font:16px system-ui}label,button,input,select{margin:6px;padding:7px}button{background:#78e1c8;border:0;border-radius:7px}canvas{width:min(100%,448px);touch-action:none;image-rendering:pixelated}video{max-width:100%;max-height:360px}select,input{max-width:90%}#help{color:#83e6ce}</style>
+<h1>Private annotation review</h1>
+<p>Select the exported folder and the original solo video. Everything runs in this browser. Export before closing.</p>
+<label>Folder<input type="file" id="folder" webkitdirectory multiple></label>
+<label>Video<input id="video" type="file" accept="video/*"></label><br>
+<video id="player" controls muted></video><br>
+<select id="mode"><option>crops</option><option>shots</option></select>
+<button id="prev">Previous</button><button id="next">Next</button><button id="save">Export JSON</button>
+<p id="info"></p><div id="editor"></div><p id="help" role="status"></p>
+<script>
+const el=id=>document.getElementById(id), data={}, files=new Map()
+let i=0,source=null
+el('video').onchange=e=>{if(source)URL.revokeObjectURL(source);source=URL.createObjectURL(e.target.files[0]);el('player').src=source;el('player').onloadedmetadata=draw}
+el('folder').onchange=async e=>{
+ files.clear(); for(const f of e.target.files)files.set(f.name,f)
+ for(const key of ['shots','crops'])data[key]=files.has(key+'.json')?JSON.parse(await files.get(key+'.json').text()):[]
+ i=0;draw()
+}
+function draw(){
+ const key=el('mode').value,rows=data[key],r=rows?.[i],root=el('editor')
+ root.replaceChildren();el('info').textContent=r?(i+1)+' / '+rows.length+' · '+r.video+' · '+r.start_s+' s':'No records'
+ if(!r)return
+ if(source)el('player').currentTime=r.start_s
+ function field(label,values){
+  const l=document.createElement('label');l.textContent=label+' '
+  const f=document.createElement(values?'select':'input')
+  if(values)for(const v of values)f.add(new Option(v,v))
+  f.value=Array.isArray(r[label])?r[label].join(','):r[label]??''
+  f.onchange=()=>{r[label]=label==='spin'?f.value.split(',').map(s=>s.trim()):typeof r[label]==='number'?Number(f.value):f.value}
+  l.append(f);root.append(l)
+ }
+ if(key==='crops'){
+  const c=document.createElement('canvas');c.width=c.height=448;root.append(c,document.createElement('br'))
+  field('visibility',['unknown','visible','absent','occluded'])
+  const image=new Image(),ctx=c.getContext('2d')
+  const points=()=>[r.center,r.tip,r.handle,...(r.outline||[])].filter(Boolean)
+  function paint(){ctx.drawImage(image,0,0,448,448);ctx.fillStyle='#15ff98';points().forEach(([x,y],n)=>{ctx.fillRect(x*7-3,y*7-3,6,6);ctx.fillText(n+1,x*7+4,y*7)})}
+  const blob=files.get(r.crop);if(blob){image.onload=()=>{paint();URL.revokeObjectURL(image.src)};image.src=URL.createObjectURL(blob)}
+  c.onclick=e=>{const b=c.getBoundingClientRect(),p=[Math.floor((e.clientX-b.left)*64/b.width),Math.floor((e.clientY-b.top)*64/b.height)]
+   r.review='pending';const n=points().length;if(n<3)r[['center','tip','handle'][n]]=p;else(r.outline??=[]).push(p);paint()}
+  const reset=document.createElement('button');reset.textContent='Reset landmarks';reset.onclick=()=>{for(const k of ['center','tip','handle','outline'])delete r[k];r.review='pending';draw()};root.append(reset)
+  el('help').textContent='Mark center, head tip, handle, then at least three outline vertices in order. Use unknown for ambiguity.'
+ }else{
+  field('start_s');field('peak_s');field('end_s')
+  field('hand',['forehand','backhand','unknown']);field('stroke',['unknown','drive','loop','smash','push','block','flick','serve','chop','lob','non_stroke'])
+  field('spin');field('spin_evidence',['unknown','controlled_drill','instrumented','coach_review','motion_hypothesis']);field('evidence_id')
+  el('help').textContent='Use comma-separated spin components only with a verifiable source record. Otherwise keep unknown.'
+ }
+ field('review',['pending','accepted'])
+}
+el('prev').onclick=()=>{i=Math.max(0,i-1);draw()}
+el('next').onclick=()=>{if(i+1<data[el('mode').value]?.length)i++;draw()}
+el('mode').onchange=()=>{i=0;draw()}
+el('save').onclick=()=>{
+ const key=el('mode').value,a=document.createElement('a')
+ if(!data[key]?.length)return
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data[key],null,2)],{type:'application/json'}))
+ a.download=key+'-reviewed.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+</script></html>

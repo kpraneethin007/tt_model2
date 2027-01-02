@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 import cv2
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from app.config import MAX_UPLOAD_BYTES
+from app.config import MAX_UPLOAD_BYTES, UPLOAD_ERROR
 router = APIRouter()
 
 @router.post("/api/calibration/frame")
@@ -19,7 +19,7 @@ def calibration_frame(video: UploadFile=File(...), start_s: float=Form(0.0)):
                 size=0
                 while chunk:=video.file.read(1024*1024):
                     size+=len(chunk)
-                    if size>MAX_UPLOAD_BYTES: raise HTTPException(413,"Maximum upload 100 MB")
+                    if size>MAX_UPLOAD_BYTES: raise HTTPException(413,UPLOAD_ERROR)
                     f.write(chunk)
             cap=cv2.VideoCapture(str(path))
             try:

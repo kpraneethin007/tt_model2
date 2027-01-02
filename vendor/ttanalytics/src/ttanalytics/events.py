@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 
 from .ball import BallObservation
+from .points import Point, classify_point
 from .table import NET_X_CM, TableCalibration, zone_of
 
 
@@ -48,6 +49,7 @@ class Rally:
     end_frame: int
     bounces: list[Bounce] = field(default_factory=list)
     hits: list[Hit] = field(default_factory=list)
+    point: Point = field(default_factory=Point)
 
     @property
     def shots(self) -> int:
@@ -64,6 +66,8 @@ class Rally:
             "end_frame": self.end_frame,
             "duration_s": round(self.end_t - self.start_t, 3),
             "shots_estimate": self.shots,
+            "length_group": "long" if self.shots >= 5 else "short",
+            "point": self.point.to_dict(),
             "bounces": [b.to_dict() for b in self.bounces],
             "hits": [h.to_dict() for h in self.hits],
         }
@@ -254,13 +258,21 @@ def build_rallies(
     rallies: list[Rally] = []
     for seg in _segments(obs, fps, max_gap_s):
         hits = detect_hits(seg, cal, fps)
-        bounces = assign_bounces(detect_bounces(seg, cal, fps), hits, tol_frames=int(round(0.2 * fps)))
-        if len(bounces) < min_bounces:
+        raw = detect_bounces(seg, cal, fps)
+        bounces = assign_bounces(raw, hits, tol_frames=int(round(0.2 * fps)))
+        # A failed return lands on the hitter's side. assign_bounces deliberately
+        # omits it from legal landings, but it can still complete a point.
+        point = classify_point(seg, hits, raw, cal, fps)
+        terminal = int(point.reason == "own_side_bounce" and
+                       all(b.frame != point.frame for b in bounces))
+        if len(bounces) + terminal < min_bounces:
             continue
         # The rally runs from just before its first event to just after its last one;
         # stray detections at the ends of the segment are not part of play.
         pad = int(round(0.3 * fps))
         events = [b.frame for b in bounces] + [h.frame for h in hits]
+        if point.frame is not None:
+            events.append(point.frame)
         start_f = max(seg[0].frame, min(events) - pad)
         end_f = min(seg[-1].frame, max(events) + pad)
         rallies.append(
@@ -272,6 +284,7 @@ def build_rallies(
                 end_frame=end_f,
                 bounces=bounces,
                 hits=hits,
+                point=point,
             )
         )
     return rallies
