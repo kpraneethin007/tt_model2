@@ -149,3 +149,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 28px}
 .courtSettings{margin-top:20px;grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px}
 #courtReplay [role=status]{font-size:14px;background:var(--soft);padding:12px;border-radius:10px}
 @media(max-width:850px){.rallyStages{grid-template-columns:1fr}.courtSettings{grid-template-columns:1fr 1fr}}
+#clipReview{margin:16px 0;border-top:1px solid var(--line);padding-top:14px}
+#clipReview .clipBar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#clipReview h3{margin:0}
+#clipReview small{display:block;color:var(--muted);font-size:13px;margin:6px 0 12px}
+#clipReview button{background:var(--soft);color:var(--green);padding:9px 12px;margin:0;border:1px solid transparent}
+#clipReview button:hover{border-color:var(--green)}
+#clipReview button[aria-pressed=true],#clipReview .clipPlay{background:var(--green);color:white}
+#clipReview select{margin:0;width:auto;max-width:100%;font-size:14px;padding:9px}
+#clipReview .clipTabs,.clipList .clipBar>div{display:flex;gap:4px;flex-wrap:wrap}
+#clipReview .clipTabs{flex:1 1 auto}
+#clipReview .clipList{max-height:242px;overflow:auto;overscroll-behavior:contain}
+#clipReview .clipList .clipBar{border-top:1px solid var(--line);padding:7px 0}
+#clipReview .clipList .clipBar>button{text-align:left;flex:1 1 170px;background:white;padding:5px 8px}
+#clipReview .clipList .clipBar>button[aria-current=true]{background:var(--soft);border-color:var(--green)}
+#clipReview .clipList small{margin:3px 0 0;font-weight:400}
+#clipReview .clipList button:nth-child(2)[aria-pressed=true]{background:#963e2c}
+@media(max-width:600px){#clipReview button{font-size:13px;padding:9px 7px}
+#clipReview .clipTabs{flex-basis:100%}#clipReview .clipList .clipBar>div{flex-basis:100%}}

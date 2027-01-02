@@ -94,6 +94,7 @@ def analyze_video(
                 speed.append({"t":b.t,"image_speed_px_s":round(((b.x-a.x)**2+(b.y-a.y)**2)**0.5/dt,1)})
         payload = {
             "job_id":job_id,"pose_only":pose_only,"diagnostics":{"frames":result.frames_processed,"ball_samples":len(result.ball),"warnings":(["No ball trajectory detected. Check calibration and ball visibility."] if not result.ball and not pose_only else []) + (["No rallies detected. Tracking may be incomplete."] if not result.rallies and not pose_only else [])},"calibration":{"mode":calibration_mode,"corners":corners},"summary":summary,"rallies":[r.to_dict() for r in result.rallies],
+            "preview_start":round(opts.start_s*(info.fps or 30))/(info.fps or 30),
             "trajectory":trajectory,"image_plane_speed":speed,
             "poses":[p.to_dict() for p in result.poses],
             "pose_status":result.pose_status,

@@ -84,3 +84,24 @@ Orange positions exclude interpolated points. If tracking fails, open
 replay maps the tap into the calibrated view when alignment is available.
 **Restore this frame** reverts the edit. Edits are temporary and do not
 change exported measurements, coaching, or training labels.
+
+## Point clips
+
+Open **Video review** after Match analysis. Select a clip to replay its
+ending, or use **Play group** to play only the current selection in time
+order. Rally windows include up to 0.6 seconds after the last tracked event
+and are capped at six seconds. Long rallies have at least five estimated
+shots. Movement-only clips group nearby motion candidates outside detected
+rallies and may include activity between points.
+
+Choose **Won** or **Lost** from your own perspective. Tap again to clear
+the label. The star saves a favorite. Combine the outcome tabs with the
+group selector, for example **Lost** and **Long**. To add a missed moment,
+pause at its end and choose **+ Clip here** for up to five seconds before
+and one second after the playhead. Removing a manual clip leaves the
+recording intact.
+
+Labels and manual times are browser-local, keyed by recording and analysis
+window when a recording fingerprint is available, otherwise by job and
+window. They do not modify coaching or training data. Clips are playback
+windows into the existing preview and require access to that video.
